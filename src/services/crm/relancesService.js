@@ -16,6 +16,17 @@ export const STATUT_CONFIG = {
 };
 
 // ══════════════════════════════════════════════════════════════════════════════
+//  MAPPING  notes → libellé
+// ══════════════════════════════════════════════════════════════════════════════
+
+export const NOTES_LABELS = {
+  chaud: '🔥 Très intéressé',
+  moyen: '🤔 Intéressé moyen',
+  froid: '❄️ Pas intéressé',
+  perdu: '🚫 Perdu',  // ✅ AJOUTÉ
+};
+
+// ══════════════════════════════════════════════════════════════════════════════
 //  CONVERTISSEUR  réponse Django → objet React
 // ══════════════════════════════════════════════════════════════════════════════
 
@@ -32,8 +43,9 @@ export const fromApiRelance = (r) => ({
   dateAction:        r.date_action       || null,
   createdBy:         r.created_by_nom    || '',
   dateCreation:      r.date_creation     || '',
-  formationId:       r.formation         || null,      // ← Ajouté
-  formationNom:      r.formation_nom     || '', 
+  formationId:       r.formation         || null,
+  formationNom: r.formations_nom || '',   // ← "Formation1, Formation2"
+  formationsList: r.formations_list || [],
 });
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -52,13 +64,35 @@ export const getProspectRelances = async (prospectId) => {
   return res.data.map(fromApiRelance);
 };
 
-/** Créer une relance pour un prospect */
-export const createRelance = async (prospectId, { dateRelance, commentaire, formationId }) => {
-  const res = await api.post(PROSPECT(prospectId), {
+/**
+ * Créer une relance pour un prospect
+ * 
+ * @param {number} prospectId - ID du prospect
+ * @param {object} data
+ *   - dateRelance {string}     date au format YYYY-MM-DD
+ *   - commentaire {string}     commentaire optionnel
+ *   - formationIds {Array}     tableau de IDs de formation (optionnel)
+ *                              Si vide, la première formation souhaitée sera assignée
+ * 
+ * Note : Le backend crée une relance PER formation.
+ *        Si formationIds = [1, 2], deux relances seront créées.
+ */
+export const createRelance = async (prospectId, { dateRelance, commentaire, formationIds }) => {
+  // Normalisation en tableau
+  let normalizedIds = [];
+  if (Array.isArray(formationIds)) {
+    normalizedIds = formationIds.filter(id => id);
+  } else if (formationIds) {
+    normalizedIds = [formationIds];
+  }
+
+  const payload = {
     date_relance: dateRelance,
-    commentaire:  commentaire || '',
-    formation:    formationId || null,   // ← envoi au backend
-  });
+    commentaire: commentaire || '',
+    formations: normalizedIds, // ← tableau d'IDs
+  };
+
+  const res = await api.post(PROSPECT(prospectId), payload);
   return fromApiRelance(res.data);
 };
 
@@ -78,16 +112,26 @@ export const deleteRelance = async (id) => {
 
 /**
  * Action "OK" — appel effectué
+ *
  * Le backend :
  *   1. Marque la relance statut='fait'
- *   2. Crée automatiquement un HistoriqueEchange de type 'appel'
+ *   2. Crée automatiquement un HistoriqueEchange :
+ *      - source = 'relance'  (automatique, non affiché en UI)
+ *      - type_echange, notes (niveau d'intérêt), contenu (résumé)
  *
- * @param {number} id     ID de la relance
- * @param {string} notes  Notes optionnelles sur l'échange
- * @returns {{ message, relance }}
+ * @param {number} id
+ * @param {object} payload
+ *   - type_echange  {string}  'appel' | 'email' | 'message'
+ *   - notes         {string}  'chaud' | 'moyen' | 'froid' | ''
+ *   - contenu       {string}  résumé libre (optionnel)
  */
-export const actionOk = async (id, notes = '') => {
-  const res = await api.post(`${BASE}${id}/ok/`, { notes });
+export const actionOk = async (id, payload = {}) => {
+  const { type_echange = 'appel', notes = '', contenu = '' } = payload;
+  const res = await api.post(`${BASE}${id}/ok/`, {
+    type_echange,
+    notes,
+    contenu,
+  });
   return {
     message: res.data.message,
     relance: fromApiRelance(res.data.relance),
@@ -97,5 +141,5 @@ export const actionOk = async (id, notes = '') => {
 /** Compteur relances du jour (navbar badge) */
 export const getRelancesCountToday = async () => {
   const res = await api.get('prospects/relances/count-today/');
-  return res.data.count; // nombre entier
+  return res.data.count;
 };

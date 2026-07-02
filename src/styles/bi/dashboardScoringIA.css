@@ -1,0 +1,315 @@
+/* src/styles/bi/dashboardScoringIA.css */
+
+/* ════════════════════════════════════════════════════════════
+   VARIABLES
+   ════════════════════════════════════════════════════════════ */
+:root {
+  --kpi-hot-icon-bg:    #fff3e0;
+  --kpi-hot-icon-color: #f97316;
+  --kpi-medium-icon-bg:    #fffde7;
+  --kpi-medium-icon-color: #f59e0b;
+  --kpi-cold-icon-bg:    #e3f2fd;
+  --kpi-cold-icon-color: #3b82f6;
+  --kpi-score-icon-bg:    #f3e8ff;
+  --kpi-score-icon-color: #a855f7;
+  --kpi-urgent-icon-bg:    #fce4ec;
+  --kpi-urgent-icon-color: #e91e63;
+
+  --text-primary:   #1a1a2e;
+  --text-secondary: #6b7280;
+  --text-muted:     #9ca3af;
+  --border-light:   #f0f0f5;
+  --bg-page:        #f5f6fa;
+  --bg-white:       #ffffff;
+  --shadow-card:    0 2px 8px rgba(0,0,0,0.07);
+  --shadow-hover:   0 8px 24px rgba(0,0,0,0.12);
+  --radius-card:    14px;
+  --radius-icon:    10px;
+}
+
+/* ════════════════════════════════════════════════════════════
+   DASHBOARD LAYOUT
+   ════════════════════════════════════════════════════════════ */
+/* ════════════════════════════════════════════════════════════
+   DASHBOARD HEADER
+   ════════════════════════════════════════════════════════════ */
+
+.dashboard-header {
+  background: var(--bg-white);
+  border-bottom: 2px solid transparent;
+  background-clip: padding-box;
+  padding: 1.5rem 0;
+  position: relative;
+  box-shadow: var(--shadow-card);
+}
+
+/* Barre colorée en bas du header — même accent que les icônes KPI */
+.dashboard-header::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #f97316 0%, #a855f7 50%, #3b82f6 100%);
+}
+
+.dashboard-header__container {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 0 1.5rem;
+}
+
+.dashboard-header__content {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.dashboard-header__title {
+  font-size: 1.4rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin: 0 0 0.2rem 0;
+  letter-spacing: -0.3px;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.dashboard-header__subtitle {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  margin: 0;
+  padding-left: 0.1rem;
+}
+/* ════════════════════════════════════════════════════════════
+   KPI CARDS — style capture (icône + valeur + trend)
+   ════════════════════════════════════════════════════════════ */
+
+.kpis-section {
+  padding: 0;
+}
+
+.kpis-section__title,
+.kpis-section__subtitle {
+  display: none; /* dans la capture, pas de titre au-dessus des KPIs */
+}
+
+.kpis-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 0;
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+
+/* Séparateurs verticaux entre les KPI */
+.kpi-card {
+  background: var(--bg-white);
+  padding: 1.25rem 1.5rem;
+  border-right: 1px solid var(--border-light);
+  transition: background 0.2s ease;
+  position: relative;
+}
+
+.kpi-card:last-child {
+  border-right: none;
+}
+
+.kpi-card:hover {
+  background: #fafafa;
+  transform: none;
+  box-shadow: none;
+}
+
+/* Header de la card : icône à gauche + label/valeur à droite */
+.kpi-card__header {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  padding: 0;
+  background: none;
+  color: var(--text-primary);
+  position: relative;
+  overflow: visible;
+}
+
+/* Icône ronde colorée */
+.kpi-card__icon {
+  width: 42px;
+  height: 42px;
+  border-radius: var(--radius-icon);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.3rem;
+  flex-shrink: 0;
+  position: static;
+  opacity: 1;
+}
+
+.kpi-card--hot    .kpi-card__icon { background: var(--kpi-hot-icon-bg);    color: var(--kpi-hot-icon-color); }
+.kpi-card--medium .kpi-card__icon { background: var(--kpi-medium-icon-bg); color: var(--kpi-medium-icon-color); }
+.kpi-card--cold   .kpi-card__icon { background: var(--kpi-cold-icon-bg);   color: var(--kpi-cold-icon-color); }
+.kpi-card--score  .kpi-card__icon { background: var(--kpi-score-icon-bg);  color: var(--kpi-score-icon-color); }
+.kpi-card--urgent .kpi-card__icon { background: var(--kpi-urgent-icon-bg); color: var(--kpi-urgent-icon-color); }
+
+/* Contenu texte */
+.kpi-card__header-text {
+  flex: 1;
+}
+
+.kpi-card__label {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  font-weight: 500;
+  margin-bottom: 0.15rem;
+  opacity: 1;
+}
+
+.kpi-card__value {
+  font-size: 1.8rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.1;
+  margin: 0;
+}
+
+/* Trend sous la valeur */
+.kpi-card__trend {
+  margin-top: 0;
+  font-size: 0.75rem;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.kpi-card--hot    .kpi-card__trend { color: var(--kpi-hot-icon-color); }
+.kpi-card--medium .kpi-card__trend { color: #16a34a; }
+.kpi-card--cold   .kpi-card__trend { color: #dc2626; }
+.kpi-card--score  .kpi-card__trend { color: #16a34a; }
+.kpi-card--urgent .kpi-card__trend { color: #dc2626; }
+
+/* Footer (interprétation) */
+.kpi-card__footer {
+  margin-top: 0.5rem;
+  padding: 0;
+  background: none;
+}
+
+.kpi-card__interpretation {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+/* ════════════════════════════════════════════════════════════
+   LOADING / ERROR
+   ════════════════════════════════════════════════════════════ */
+
+.loading-container {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 3rem;
+  gap: 1rem;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+
+.loading-spinner {
+  width: 32px;
+  height: 32px;
+  border: 3px solid #e5e7eb;
+  border-top-color: #a855f7;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.error-box {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 0.5rem;
+  padding: 1.25rem 1.5rem;
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+}
+
+.error-box__title {
+  font-weight: 600;
+  color: #7f1d1d;
+  font-size: 0.875rem;
+}
+
+.error-box__message {
+  color: #991b1b;
+  font-size: 0.85rem;
+  margin-top: 0.2rem;
+}
+
+/* ════════════════════════════════════════════════════════════
+   RESPONSIVE
+   ════════════════════════════════════════════════════════════ */
+
+@media (max-width: 1200px) {
+  .kpis-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .kpi-card:nth-child(3) { border-right: none; }
+  .kpi-card:nth-child(4),
+  .kpi-card:nth-child(5) { border-top: 1px solid var(--border-light); }
+}
+
+@media (max-width: 768px) {
+  .kpis-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .kpi-card {
+    border-right: 1px solid var(--border-light);
+    border-bottom: 1px solid var(--border-light);
+  }
+  .kpi-card:nth-child(2n) { border-right: none; }
+  .dashboard-main { padding: 1rem; }
+  .kpi-card__value { font-size: 1.5rem; }
+}
+
+@media (max-width: 480px) {
+  .kpis-grid { grid-template-columns: 1fr; }
+  .kpi-card { border-right: none; }
+}
+
+
+/* Pour la comparaison (vs semaine dernière) */
+.kpi-card__comparison {
+  font-size: 0.7rem;
+  color: rgba(255, 255, 255, 0.7);
+  margin-top: 2px;
+  font-weight: normal;
+}
+
+/* Tendances */
+.kpi-card__trend {
+  font-size: 0.7rem;
+  margin-top: 4px;
+  font-weight: 500;
+}
+
+.kpi-card__trend--up {
+  color: #4ade80;
+}
+
+.kpi-card__trend--down {
+  color: #f87171;
+}
+
+.kpi-card__trend--stable {
+  color: #fbbf24;
+}

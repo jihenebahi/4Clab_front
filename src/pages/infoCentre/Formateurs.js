@@ -6,7 +6,13 @@ import {
   createFormateur,
   updateFormateur,
   deleteFormateur,
+  archiverFormateurs,
+  desarchiverFormateurs,
 } from "../../services/infoCentre/Formateurservice";
+
+// Normalise la valeur statut_session pour matcher les classes CSS (enlève accents)
+const normalizeStatut = (s) =>
+  (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "_").toLowerCase();
 
 const FORM_VIDE = {
   nom: "", prenom: "", email: "", telephone: "", adresse: "",
@@ -69,7 +75,6 @@ const parseBackendErrors = (data) => {
   return { fieldErrs, globalMsg };
 };
 
-// Formatage des dates
 const formatDate = (dateStr) => {
   if (!dateStr) return "—";
   const date = new Date(dateStr);
@@ -275,10 +280,21 @@ function DocsSearchSection({ header, headerClass, items, emptyMsg, getUrl, getNa
 
 // ─── Composant principal ──────────────────────────────────────────────────────
 function Formateurs() {
+  const [onglet, setOnglet]         = useState("actifs"); // "actifs" | "archives"
   const [formateurs, setFormateurs] = useState([]);
+  const [formateursArchives, setFormateursArchives] = useState([]);
   const [loading, setLoading]       = useState(true);
+  const [loadingArch, setLoadingArch] = useState(false);
   const [error, setError]           = useState(null);
   const [search, setSearch]         = useState("");
+  const [searchArch, setSearchArch] = useState("");
+
+  // Sélection groupée — actifs
+  const [selected, setSelected]     = useState(new Set());
+  // Sélection groupée — archivés
+  const [selectedArch, setSelectedArch] = useState(new Set());
+  const [archiving, setArchiving]   = useState(false);
+  const [reactivating, setReactivating] = useState(false);
 
   const [modalDetail, setModalDetail] = useState(null);
   const [modalAjout,  setModalAjout]  = useState(false);
@@ -299,7 +315,10 @@ function Formateurs() {
   const [globalErrModif, setGlobalErrModif] = useState("");
 
   const [supprErrMsg, setSupprErrMsg] = useState("");
-  const [supprBlocked, setSupprBlocked] = useState(null); // { nb_sessions: N }
+  const [supprBlocked, setSupprBlocked] = useState(null);
+
+  // Archivage bloqué
+  const [archiveBlocked, setArchiveBlocked] = useState(null);
 
   const [deletedContrats,    setDeletedContrats]    = useState([]);
   const [deletedDiplomes,    setDeletedDiplomes]    = useState([]);
@@ -318,18 +337,26 @@ function Formateurs() {
     return () => clearTimeout(t);
   }, [successMsg]);
 
-  useEffect(() => { fetchFormateurs(); }, []);
+  useEffect(() => { fetchFormateurs(); fetchFormateursArchives(); }, []);
 
   const fetchFormateurs = async () => {
     try {
       setLoading(true); setError(null);
-      const data = await getFormateurs();
+      const data = await getFormateurs(false);
       setFormateurs(data);
     } catch { setError("Impossible de charger les formateurs."); }
     finally  { setLoading(false); }
   };
 
-  // Réinitialiser les filtres de session quand on ferme la modal
+  const fetchFormateursArchives = async () => {
+    try {
+      setLoadingArch(true);
+      const data = await getFormateurs(true);
+      setFormateursArchives(data);
+    } catch {}
+    finally { setLoadingArch(false); }
+  };
+
   useEffect(() => {
     if (!modalDetail) {
       setSessionSearch("");
@@ -348,10 +375,89 @@ function Formateurs() {
     );
   });
 
+  const filteredArch = formateursArchives.filter((f) => {
+    const q = searchArch.toLowerCase();
+    return (
+      !q ||
+      f.nom.toLowerCase().includes(q) ||
+      f.prenom.toLowerCase().includes(q) ||
+      toArray(f.specialites).some((s) => s.toLowerCase().includes(q))
+    );
+  });
+
   const totalPages = Math.ceil(filtered.length / PER_PAGE);
   const paginated  = filtered.slice((page - 1) * PER_PAGE, page * PER_PAGE);
 
-  // Filtrage des sessions du formateur
+  const [pageArch, setPageArch] = useState(1);
+  const totalPagesArch = Math.ceil(filteredArch.length / PER_PAGE);
+  const paginatedArch  = filteredArch.slice((pageArch - 1) * PER_PAGE, pageArch * PER_PAGE);
+
+  // ── Sélection groupée helpers ──────────────────────────────────────────────
+  const allActiveIds = filtered.map(f => f.id);
+  const allArchIds   = filteredArch.map(f => f.id);
+  const allActiveSelected = allActiveIds.length > 0 && allActiveIds.every(id => selected.has(id));
+  const someActiveSelected = allActiveIds.some(id => selected.has(id)) && !allActiveSelected;
+  const allArchSelected = allArchIds.length > 0 && allArchIds.every(id => selectedArch.has(id));
+  const someArchSelected = allArchIds.some(id => selectedArch.has(id)) && !allArchSelected;
+
+  const toggleSelect = (id) => {
+    setSelected(prev => {
+      const next = new Set(prev);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectArch = (id) => {
+    setSelectedArch(prev => {
+      const next = new Set(prev);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAll = () => {
+    if (allActiveSelected) setSelected(new Set());
+    else setSelected(new Set(allActiveIds));
+  };
+
+  const toggleSelectAllArch = () => {
+    if (allArchSelected) setSelectedArch(new Set());
+    else setSelectedArch(new Set(allArchIds));
+  };
+
+  const handleArchiver = async () => {
+    const ids = [...selected];
+    if (!ids.length) return;
+    try {
+      setArchiving(true);
+      await archiverFormateurs(ids);
+      setSelected(new Set());
+      await Promise.all([fetchFormateurs(), fetchFormateursArchives()]);
+      setSuccessMsg(`${ids.length} formateur(s) archivé(s) avec succès !`);
+    } catch (err) {
+      const data = err.response?.data;
+      if (err.response?.status === 409 && data?.error === 'archivage_bloque') {
+        setArchiveBlocked({ bloques: data.bloques });
+      } else {
+        setSuccessMsg("");
+      }
+    } finally { setArchiving(false); }
+  };
+
+  const handleReactiver = async () => {
+    const ids = [...selectedArch];
+    if (!ids.length) return;
+    try {
+      setReactivating(true);
+      await desarchiverFormateurs(ids);
+      setSelectedArch(new Set());
+      await Promise.all([fetchFormateurs(), fetchFormateursArchives()]);
+      setSuccessMsg(`${ids.length} formateur(s) réactivé(s) avec succès !`);
+    } catch { setSuccessMsg(""); }
+    finally { setReactivating(false); }
+  };
+
   const filteredSessions = (modalDetail?.sessions_list || []).filter((session) => {
     const searchMatch = !sessionSearch || 
       session.intitule_session?.toLowerCase().includes(sessionSearch.toLowerCase());
@@ -487,7 +593,6 @@ function Formateurs() {
     } catch (err) {
       const data = err.response?.data;
       if (err.response?.status === 409 && data?.error === 'suppression_bloquee') {
-        // Formateur lié à des sessions → afficher template bloqué
         setSupprBlocked({ nb_sessions: data.nb_sessions });
       } else {
         setSupprErrMsg("Une erreur est survenue lors de la suppression.");
@@ -544,7 +649,6 @@ function Formateurs() {
     </div>
   );
 
-  // Rendu de la section des sessions dans la modal de détail
   const renderSessionsSection = () => {
     const sessions = modalDetail?.sessions_list || [];
     
@@ -636,7 +740,7 @@ function Formateurs() {
                           <span className="formation-tag">{session.formation_nom || "—"}</span>
                         </td>
                         <td className="session-statut-cell">
-                          <span className={`session-statut-badge ${session.statut_session}`}>
+                          <span className={`session-statut-badge ${normalizeStatut(session.statut_session)}`}>
                             <span className="status-dot"></span>
                             {session.statut_display}
                           </span>
@@ -682,109 +786,285 @@ function Formateurs() {
         <p className="page-sub">Liste et gestion de tous les formateurs du centre</p>
       </div>
 
-      <div className="toolbar">
-        <div className="toolbar-left">
-          <div className="search-box">
-            <i className="fa-solid fa-magnifying-glass"></i>
-            <input
-              type="text"
-              placeholder="Rechercher par nom, prénom ou spécialité..."
-              value={search}
-              onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-            />
-          </div>
-        </div>
-        <div className="toolbar-right">
-          <button className="btn btn-add" onClick={() => setModalAjout(true)}>
-            <i className="fa-solid fa-plus"></i> Nouveau Formateur
-          </button>
-        </div>
+      {/* ── ONGLETS ───────────────────────────────────────────────── */}
+      <div className="formations-tabs">
+        <button
+          className={`tab-btn ${onglet === "actifs" ? "tab-active" : ""}`}
+          onClick={() => { setOnglet("actifs"); setSelected(new Set()); setSearch(""); setPage(1); }}
+        >
+          <i className="fa-solid fa-chalkboard-user"></i>
+          Tous les formateurs
+          <span className={`tab-count ${onglet === "actifs" ? "tab-count-active" : ""}`}>
+            {formateurs.length}
+          </span>
+        </button>
+        <button
+          className={`tab-btn ${onglet === "archives" ? "tab-archive-active" : ""}`}
+          onClick={() => { setOnglet("archives"); setSelectedArch(new Set()); setSearchArch(""); setPageArch(1); }}
+        >
+          <i className="fa-solid fa-box-archive"></i>
+          Formateurs archivés
+          <span className={`tab-count ${onglet === "archives" ? "tab-count-archive" : ""}`}>
+            {formateursArchives.length}
+          </span>
+        </button>
       </div>
 
-      <div className="table-card">
-        <div className="table-top">
-          {loading ? <span>Chargement...</span>
-          : error   ? <span style={{ color: "red" }}>{error}</span>
-          : (
-            <>
-              Affichage de <strong>{paginated.length}</strong> formateurs sur{" "}
-              <strong>{filtered.length}</strong>
-            </>
-          )}
-        </div>
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Nom</th>
-                <th>Prénom</th>
-                <th>Email</th>
-                <th>Téléphone</th>
-                <th>Spécialités / Domaines</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr>
-                  <td colSpan="7" style={{ textAlign: "center", padding: "30px", color: "#94A3B8" }}>
-                    <i className="fa-solid fa-spinner fa-spin"></i> Chargement...
-                  </td>
-                </tr>
-              ) : paginated.length === 0 ? (
-                <tr>
-                  <td colSpan="7" style={{ textAlign: "center", padding: "30px", color: "#94A3B8" }}>
-                    Aucun formateur trouvé.
-                  </td>
-                </tr>
-              ) : (
-                paginated.map((f, idx) => (
-                  <tr key={f.id}>
-                    <td className="td-num">{pad((page - 1) * PER_PAGE + idx + 1)}</td>
-                    <td className="td-name">{f.nom}</td>
-                    <td className="td-firstname">{f.prenom}</td>
-                    <td className="td-email"><a href={`mailto:${f.email}`}>{f.email}</a></td>
-                    <td className="td-phone">{f.telephone}</td>
-                    <td>
-                      {toArray(f.specialites).map((s) => (
-                        <span key={s} className="spec-tag">{s}</span>
-                      ))}
-                    </td>
-                    <td className="td-actions">
-                      <button className="act-btn act-detail" title="Détail" onClick={() => setModalDetail(f)}>
-                        <i className="fa-solid fa-eye"></i>
-                      </button>
-                      <button className="act-btn act-modif" title="Modifier" onClick={() => openModif(f)}>
-                        <i className="fa-solid fa-pen"></i>
-                      </button>
-                      <button className="act-btn act-suppr" title="Supprimer" onClick={() => openSuppr(f)}>
-                        <i className="fa-solid fa-trash"></i>
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {totalPages > 1 && (
-          <div className="pagination">
-            <button className="pg-btn" onClick={() => setPage((p) => Math.max(1, p - 1))}>
-              <i className="fa-solid fa-chevron-left"></i>
-            </button>
-            {Array.from({ length: totalPages }, (_, i) => i + 1).map((n) => (
-              <button key={n} className={`pg-num${page === n ? " active" : ""}`} onClick={() => setPage(n)}>
-                {n}
+      {/* ══ ONGLET ACTIFS ══════════════════════════════════════════ */}
+      {onglet === "actifs" && (
+        <>
+          <div className="toolbar">
+            <div className="toolbar-left">
+              <div className="search-box">
+                <i className="fa-solid fa-magnifying-glass"></i>
+                <input
+                  type="text"
+                  placeholder="Rechercher par nom, prénom ou spécialité..."
+                  value={search}
+                  onChange={(e) => { setSearch(e.target.value); setPage(1); setSelected(new Set()); }}
+                />
+              </div>
+            </div>
+            <div className="toolbar-right">
+              <button className="btn btn-add" onClick={() => setModalAjout(true)}>
+                <i className="fa-solid fa-plus"></i> Nouveau Formateur
               </button>
-            ))}
-            <button className="pg-btn" onClick={() => setPage((p) => Math.min(totalPages, p + 1))}>
-              <i className="fa-solid fa-chevron-right"></i>
-            </button>
+            </div>
           </div>
-        )}
-      </div>
+
+          {selected.size > 0 && (
+            <div className="bulk-action-bar bulk-bar-archive">
+              <div className="bulk-action-info">
+                <span className="bulk-count-badge">
+                  <i className="fa-solid fa-check"></i> {selected.size}
+                </span>
+                <span className="bulk-label">
+                  formateur{selected.size > 1 ? "s" : ""} sélectionné{selected.size > 1 ? "s" : ""}
+                </span>
+              </div>
+              <div className="bulk-action-btns">
+                <button className="bulk-btn bulk-btn-archive" onClick={handleArchiver} disabled={archiving}>
+                  {archiving
+                    ? <><i className="fa-solid fa-spinner fa-spin"></i> Archivage...</>
+                    : <><i className="fa-solid fa-box-archive"></i> Archiver</>}
+                </button>
+                <button className="bulk-btn bulk-btn-cancel" onClick={() => setSelected(new Set())}>
+                  <i className="fa-solid fa-xmark"></i> Annuler
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="table-card">
+            <div className="table-top">
+              {loading ? <span>Chargement...</span>
+              : error   ? <span style={{ color: "red" }}>{error}</span>
+              : (<>Affichage de <strong>{paginated.length}</strong> formateurs sur <strong>{filtered.length}</strong></>)}
+            </div>
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th style={{ width: "40px" }}>
+                      <label className="cb-wrap">
+                        <input type="checkbox" className="cb-input" checked={allActiveSelected}
+                          ref={el => { if (el) el.indeterminate = someActiveSelected; }}
+                          onChange={toggleSelectAll} />
+                        <span className="cb-box"></span>
+                      </label>
+                    </th>
+                    <th>#</th><th>Nom</th><th>Prénom</th><th>Email</th><th>Téléphone</th>
+                    <th>Spécialités / Domaines</th><th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {loading ? (
+                    <tr><td colSpan="8" style={{ textAlign:"center", padding:"30px", color:"#94A3B8" }}>
+                      <i className="fa-solid fa-spinner fa-spin"></i> Chargement...
+                    </td></tr>
+                  ) : paginated.length === 0 ? (
+                    <tr><td colSpan="8" style={{ textAlign:"center", padding:"30px", color:"#94A3B8" }}>
+                      Aucun formateur trouvé.
+                    </td></tr>
+                  ) : (
+                    paginated.map((f, idx) => (
+                      <tr key={f.id} className={selected.has(f.id) ? "row-selected" : ""}>
+                        <td>
+                          <label className="cb-wrap">
+                            <input type="checkbox" className="cb-input" checked={selected.has(f.id)}
+                              onChange={() => toggleSelect(f.id)} />
+                            <span className="cb-box"></span>
+                          </label>
+                        </td>
+                        <td className="td-num">{pad((page - 1) * PER_PAGE + idx + 1)}</td>
+                        <td className="td-name">{f.nom}</td>
+                        <td className="td-firstname">{f.prenom}</td>
+                        <td className="td-email"><a href={`mailto:${f.email}`}>{f.email}</a></td>
+                        <td className="td-phone">{f.telephone}</td>
+                        <td>{toArray(f.specialites).map((s) => <span key={s} className="spec-tag">{s}</span>)}</td>
+                        <td className="td-actions">
+                          <button className="act-btn act-detail" title="Détail" onClick={() => setModalDetail(f)}>
+                            <i className="fa-solid fa-eye"></i>
+                          </button>
+                          <button className="act-btn act-modif" title="Modifier" onClick={() => openModif(f)}>
+                            <i className="fa-solid fa-pen"></i>
+                          </button>
+                          <button className="act-btn act-suppr" title="Supprimer" onClick={() => openSuppr(f)}>
+                            <i className="fa-solid fa-trash"></i>
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+            {totalPages > 1 && (
+              <div className="pagination">
+                <button className="pg-btn" onClick={() => setPage((p) => Math.max(1, p - 1))}>
+                  <i className="fa-solid fa-chevron-left"></i>
+                </button>
+                {Array.from({ length: totalPages }, (_, i) => i + 1).map((n) => (
+                  <button key={n} className={`pg-num${page === n ? " active" : ""}`} onClick={() => setPage(n)}>{n}</button>
+                ))}
+                <button className="pg-btn" onClick={() => setPage((p) => Math.min(totalPages, p + 1))}>
+                  <i className="fa-solid fa-chevron-right"></i>
+                </button>
+              </div>
+            )}
+          </div>
+        </>
+      )}
+
+      {/* ══ ONGLET ARCHIVÉS ════════════════════════════════════════ */}
+      {onglet === "archives" && (
+        <>
+          <div className="archive-info-banner">
+            <i className="fa-solid fa-triangle-exclamation"></i>
+            Les formateurs archivés ne sont plus actifs. Vous pouvez les réactiver à tout moment.
+          </div>
+
+          <div className="toolbar">
+            <div className="toolbar-left">
+              <div className="search-box">
+                <i className="fa-solid fa-magnifying-glass"></i>
+                <input
+                  type="text"
+                  placeholder="Rechercher un formateur archivé..."
+                  value={searchArch}
+                  onChange={(e) => { setSearchArch(e.target.value); setPageArch(1); setSelectedArch(new Set()); }}
+                />
+              </div>
+            </div>
+          </div>
+
+          {selectedArch.size > 0 && (
+            <div className="bulk-action-bar bulk-bar-reactiver">
+              <div className="bulk-action-info">
+                <span className="bulk-count-badge bulk-count-green">
+                  <i className="fa-solid fa-check"></i> {selectedArch.size}
+                </span>
+                <span className="bulk-label">
+                  formateur{selectedArch.size > 1 ? "s" : ""} sélectionné{selectedArch.size > 1 ? "s" : ""}
+                </span>
+              </div>
+              <div className="bulk-action-btns">
+                <button className="bulk-btn bulk-btn-reactiver" onClick={handleReactiver} disabled={reactivating}>
+                  {reactivating
+                    ? <><i className="fa-solid fa-spinner fa-spin"></i> Réactivation...</>
+                    : <><i className="fa-solid fa-rotate-left"></i> Réactiver</>}
+                </button>
+                <button className="bulk-btn bulk-btn-cancel" onClick={() => setSelectedArch(new Set())}>
+                  <i className="fa-solid fa-xmark"></i> Annuler
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="table-card table-card-archive">
+            <div className="table-top">
+              {loadingArch ? <span>Chargement...</span>
+              : (<>Affichage de <strong>{paginatedArch.length}</strong> formateur(s) archivé(s) sur <strong>{filteredArch.length}</strong></>)}
+            </div>
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th style={{ width: "40px" }}>
+                      <label className="cb-wrap">
+                        <input type="checkbox" className="cb-input" checked={allArchSelected}
+                          ref={el => { if (el) el.indeterminate = someArchSelected; }}
+                          onChange={toggleSelectAllArch} />
+                        <span className="cb-box cb-box-arch"></span>
+                      </label>
+                    </th>
+                    <th>#</th><th>Nom</th><th>Prénom</th><th>Email</th><th>Téléphone</th>
+                    <th>Spécialités / Domaines</th><th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {loadingArch ? (
+                    <tr><td colSpan="8" style={{ textAlign:"center", padding:"30px", color:"#94A3B8" }}>
+                      <i className="fa-solid fa-spinner fa-spin"></i> Chargement...
+                    </td></tr>
+                  ) : paginatedArch.length === 0 ? (
+                    <tr><td colSpan="8" style={{ textAlign:"center", padding:"30px", color:"#94A3B8" }}>
+                      Aucun formateur archivé.
+                    </td></tr>
+                  ) : (
+                    paginatedArch.map((f, idx) => (
+                      <tr key={f.id} className={selectedArch.has(f.id) ? "row-selected-arch" : "row-archived"}>
+                        <td>
+                          <label className="cb-wrap">
+                            <input type="checkbox" className="cb-input" checked={selectedArch.has(f.id)}
+                              onChange={() => toggleSelectArch(f.id)} />
+                            <span className="cb-box cb-box-arch"></span>
+                          </label>
+                        </td>
+                        <td className="td-num">{pad((pageArch - 1) * PER_PAGE + idx + 1)}</td>
+                        <td className="td-name">{f.nom}</td>
+                        <td className="td-firstname">{f.prenom}</td>
+                        <td className="td-email"><a href={`mailto:${f.email}`}>{f.email}</a></td>
+                        <td className="td-phone">{f.telephone}</td>
+                        <td>{toArray(f.specialites).map((s) => <span key={s} className="spec-tag">{s}</span>)}</td>
+                        <td className="td-actions">
+                          <button className="act-btn act-detail" title="Détail" onClick={() => setModalDetail(f)}>
+                            <i className="fa-solid fa-eye"></i>
+                          </button>
+                          <button className="act-btn act-reactiver" title="Réactiver"
+                            onClick={async () => {
+                              await desarchiverFormateurs([f.id]);
+                              await Promise.all([fetchFormateurs(), fetchFormateursArchives()]);
+                              setSuccessMsg("Formateur réactivé avec succès !");
+                            }}>
+                            <i className="fa-solid fa-rotate-left"></i>
+                          </button>
+                          <button className="act-btn act-suppr" title="Supprimer" onClick={() => openSuppr(f)}>
+                            <i className="fa-solid fa-trash"></i>
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+            {totalPagesArch > 1 && (
+              <div className="pagination">
+                <button className="pg-btn" onClick={() => setPageArch((p) => Math.max(1, p - 1))}>
+                  <i className="fa-solid fa-chevron-left"></i>
+                </button>
+                {Array.from({ length: totalPagesArch }, (_, i) => i + 1).map((n) => (
+                  <button key={n} className={`pg-num${pageArch === n ? " active" : ""}`} onClick={() => setPageArch(n)}>{n}</button>
+                ))}
+                <button className="pg-btn" onClick={() => setPageArch((p) => Math.min(totalPagesArch, p + 1))}>
+                  <i className="fa-solid fa-chevron-right"></i>
+                </button>
+              </div>
+            )}
+          </div>
+        </>
+      )}
 
       {/* Modal Détail Formateur AVEC SESSIONS */}
       {modalDetail && (
@@ -885,7 +1165,6 @@ function Formateurs() {
                   </div>
                 </div>
                 
-                {/* SECTION SESSIONS DU FORMATEUR */}
                 {renderSessionsSection()}
 
                 <div className="detail-sec">
@@ -937,7 +1216,7 @@ function Formateurs() {
         </div>
       )}
 
-      {/* MODALE DÉTAIL SESSION CORRIGÉE */}
+      {/* MODALE DÉTAIL SESSION */}
       {modalSessionDetail && (
         <div className="modal-overlay show" onClick={(e) => { if (e.target === e.currentTarget) setModalSessionDetail(null); }}>
           <div className="modal modal-session-detail">
@@ -1004,8 +1283,6 @@ function Formateurs() {
                       )}
                     </div>
                   </div>
-
-                  {/* Description */}
                   {modalSessionDetail.formation_description && (
                     <div className="formation-text-block">
                       <div className="formation-text-label">
@@ -1014,8 +1291,6 @@ function Formateurs() {
                       <p className="formation-text-content">{modalSessionDetail.formation_description}</p>
                     </div>
                   )}
-
-                  {/* Objectifs */}
                   {modalSessionDetail.formation_objectifs && (
                     <div className="formation-text-block formation-text-block-alt">
                       <div className="formation-text-label">
@@ -1024,8 +1299,6 @@ function Formateurs() {
                       <p className="formation-text-content">{modalSessionDetail.formation_objectifs}</p>
                     </div>
                   )}
-
-                  {/* Prérequis */}
                   {modalSessionDetail.formation_prerequis && (
                     <div className="formation-text-block">
                       <div className="formation-text-label">
@@ -1113,9 +1386,6 @@ function Formateurs() {
                   </div>
                 </div>
               </div>
-
-
-
             </div>
 
             <div className="session-detail-footer">
@@ -1307,8 +1577,6 @@ function Formateurs() {
       {modalSuppr && (
         <div className="modal-overlay show" onClick={() => { setModalSuppr(null); setSupprErrMsg(""); setSupprBlocked(null); }}>
           <div className="modal modal-suppr" onClick={(e) => e.stopPropagation()}>
-
-            {/* ─── TEMPLATE : SUPPRESSION BLOQUÉE ─────────────────── */}
             {supprBlocked ? (
               <>
                 <div className="suppr-body">
@@ -1317,7 +1585,6 @@ function Formateurs() {
                   </div>
                   <p className="suppr-blocked-title">Suppression impossible</p>
 
-                  {/* Carte formateur */}
                   <div className="suppr-card">
                     <div className="suppr-card-avatar suppr-card-avatar-blocked">
                       {modalSuppr.prenom.charAt(0).toUpperCase()}{modalSuppr.nom.charAt(0).toUpperCase()}
@@ -1328,7 +1595,6 @@ function Formateurs() {
                     </div>
                   </div>
 
-                  {/* Bloc sessions compteur */}
                   <div className="suppr-blocked-sessions-box">
                     <div className="suppr-blocked-sessions-icon">
                       <i className="fa-solid fa-calendar-days"></i>
@@ -1338,17 +1604,16 @@ function Formateurs() {
                         {supprBlocked.nb_sessions}
                       </span>
                       <span className="suppr-blocked-sessions-label">
-                        session{supprBlocked.nb_sessions > 1 ? "s" : ""} associée{supprBlocked.nb_sessions > 1 ? "s" : ""}
+                        session{supprBlocked.nb_sessions > 1 ? "s" : ""} non terminée{supprBlocked.nb_sessions > 1 ? "s" : ""}
                       </span>
                     </div>
                   </div>
 
-                  {/* Message explicatif */}
                   <div className="suppr-blocked-notice">
                     <i className="fa-solid fa-circle-info"></i>
                     <span>
-                      Ce formateur est assigné à <strong>{supprBlocked.nb_sessions} session{supprBlocked.nb_sessions > 1 ? "s" : ""}</strong> de formation.
-                      Veuillez d'abord le retirer de {supprBlocked.nb_sessions > 1 ? "ces sessions" : "cette session"} avant de le supprimer.
+                      Ce formateur est assigné à <strong>{supprBlocked.nb_sessions} session(s) non terminée(s)</strong> (en cours, planifiée(s) ou reportée(s)).
+                      Veuillez d'abord le retirer de ces sessions avant de le supprimer.
                     </span>
                   </div>
                 </div>
@@ -1362,8 +1627,6 @@ function Formateurs() {
                 </div>
               </>
             ) : (
-
-              /* ─── TEMPLATE : CONFIRMATION SUPPRESSION ─────────────── */
               <>
                 <div className="suppr-body">
                   <div className="suppr-icon-wrap"><i className="fa-solid fa-trash-can"></i></div>
@@ -1405,6 +1668,64 @@ function Formateurs() {
                 </div>
               </>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Modal Archivage Bloqué */}
+      {archiveBlocked && (
+        <div className="modal-overlay show" onClick={() => setArchiveBlocked(null)}>
+          <div className="modal modal-suppr" onClick={(e) => e.stopPropagation()}>
+            <div className="suppr-body">
+              <div className="suppr-blocked-icon-wrap">
+                <i className="fa-solid fa-ban"></i>
+              </div>
+              <p className="suppr-blocked-title">Archivage impossible</p>
+
+              <div className="suppr-blocked-notice" style={{ marginBottom: "1rem" }}>
+                <i className="fa-solid fa-circle-info"></i>
+                <span>
+                  {archiveBlocked.bloques.length === 1
+                    ? "Ce formateur possède des sessions"
+                    : `${archiveBlocked.bloques.length} formateurs possèdent des sessions`}{" "}
+                  <strong>en cours</strong> ou <strong>planifiées</strong>.
+                  Veuillez terminer ou retirer ces sessions avant d'archiver.
+                </span>
+              </div>
+
+              {archiveBlocked.bloques.map((f) => (
+                <div className="suppr-card" key={f.id} style={{ marginBottom: "0.5rem" }}>
+                  <div className="suppr-card-avatar suppr-card-avatar-blocked">
+                    {f.prenom.charAt(0).toUpperCase()}{f.nom.charAt(0).toUpperCase()}
+                  </div>
+                  <div className="suppr-card-info">
+                    <span className="suppr-card-name">{f.prenom} {f.nom}</span>
+                    <span className="suppr-card-email" style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
+                      {f.nb_en_cours > 0 && (
+                        <span style={{ color: "#e67e22", fontWeight: 600 }}>
+                          <i className="fa-solid fa-circle-play" style={{ marginRight: "4px" }}></i>
+                          {f.nb_en_cours} en cours
+                        </span>
+                      )}
+                      {f.nb_planifiees > 0 && (
+                        <span style={{ color: "#3498db", fontWeight: 600 }}>
+                          <i className="fa-solid fa-calendar-check" style={{ marginRight: "4px" }}></i>
+                          {f.nb_planifiees} planifiée{f.nb_planifiees > 1 ? "s" : ""}
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="suppr-footer">
+              <button
+                className="btn-suppr-cancel btn-suppr-cancel-full"
+                onClick={() => setArchiveBlocked(null)}
+              >
+                <i className="fa-solid fa-xmark"></i> Fermer
+              </button>
+            </div>
           </div>
         </div>
       )}

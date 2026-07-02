@@ -9,6 +9,7 @@ import {
   deleteRelance,
   actionOk,
   STATUT_CONFIG as PROSPECT_STATUT_CONFIG,
+  NOTES_LABELS,
 } from '../../services/crm/relancesService';
 import {
   getAllEtudiantRelances,
@@ -28,58 +29,67 @@ import '../../styles/home/home.css';
 // Fusion des configurations
 const STATUT_CONFIG = { ...PROSPECT_STATUT_CONFIG, ...ETUDIANT_STATUT_CONFIG };
 
+const TYPE_ECHANGE_OPTIONS = [
+  { value: 'appel',   label: 'Appel' },
+  { value: 'email',   label: 'Email' },
+  { value: 'message', label: 'WhatsApp' },
+];
+
+const NOTES_OPTIONS = [
+  { value: '',      label: '— Non renseigné —' },
+  { value: 'chaud', label: '🔥 Très intéressé' },
+  { value: 'moyen', label: '🤔 Intéressé moyen' },
+  { value: 'froid', label: '❄️ Pas intéressé' },
+  { value: 'perdu', label: '🚫 Perdu' },
+];
+
 export default function Home() {
   const navigate = useNavigate();
 
-  // ── Tasks ─────────────────────────────────────────────────────────────────
-  const [tasks, setTasks] = useState([
-    { id: 1, title: 'Appeler client X', description: 'Vérifier son contrat de formation', urgent: true, done: false },
-    { id: 2, title: 'Envoyer email', description: 'Proposition commerciale pour formation Java', urgent: false, done: false },
-    { id: 3, title: 'Préparer réunion', description: "Réunion bilan Q2 avec l'équipe commerciale", urgent: true, done: true },
-  ]);
-  const [showTaskForm, setShowTaskForm] = useState(false);
-  const [newTask, setNewTask] = useState({ title: '', description: '', urgent: false });
-
-  // ── Relances (PROSPECTS + ÉTUDIANTS + DIPLÔMÉS) ─────────────────────────
-  const [relances, setRelances] = useState([]);
-  const [relLoading, setRelLoading] = useState(true);
-  const [relError, setRelError] = useState('');
+  // ── Relances ──────────────────────────────────────────────────────────────
+  const [relances,       setRelances]       = useState([]);
+  const [relLoading,     setRelLoading]     = useState(true);
+  const [relError,       setRelError]       = useState('');
   const [reminderFilter, setReminderFilter] = useState('all');
   const [reminderSearch, setReminderSearch] = useState('');
-  const [savingId, setSavingId] = useState(null);
+  const [savingId,       setSavingId]       = useState(null);
 
   // ── Modals ────────────────────────────────────────────────────────────────
-  const [detailModal, setDetailModal] = useState(null);
-  const [showOkPrompt, setShowOkPrompt] = useState(false);
-  const [pendingOkId, setPendingOkId] = useState(null);
-  const [pendingRelance, setPendingRelance] = useState(null);
-  const [pendingType, setPendingType] = useState(null);
-  const [okNotes, setOkNotes] = useState('');
-  const [reprogModal, setReprogModal] = useState(false);
-  const [reprogData, setReprogData] = useState(null);
-  const [modalLoading, setModalLoading] = useState(false);
-  const [deleteConfirmId, setDeleteConfirmId] = useState(null);
-  const [deleteType, setDeleteType] = useState(null);
+  const [detailModal,     setDetailModal]     = useState(null);
+  const [showOkPrompt,    setShowOkPrompt]    = useState(false);
+  const [pendingOkId,     setPendingOkId]     = useState(null);
+  const [pendingRelance,  setPendingRelance]  = useState(null);
+  const [pendingType,     setPendingType]     = useState(null);
 
-  // ── Charger les relances (prospects + étudiants + diplômés) ───────────────
+  // ── Champs du popup OK ────────────────────────────────────────────────────
+  const [okTypeEchange, setOkTypeEchange] = useState('appel');
+  const [okNotes,       setOkNotes]       = useState('');
+  const [okContenu,     setOkContenu]     = useState('');
+
+  const [reprogModal,     setReprogModal]     = useState(false);
+  const [reprogData,      setReprogData]      = useState(null);
+  const [modalLoading,    setModalLoading]    = useState(false);
+  const [deleteConfirmId, setDeleteConfirmId] = useState(null);
+  const [deleteType,      setDeleteType]      = useState(null);
+
+  // ── Charger les relances ──────────────────────────────────────────────────
   const loadRelances = useCallback(async () => {
     try {
       setRelLoading(true);
       setRelError('');
-      
+
       const [prospectsData, etudiantsData, diplomesData] = await Promise.all([
         getAllRelances(),
         getAllEtudiantRelances(),
-        getAllDiplomeRelances()
+        getAllDiplomeRelances(),
       ]);
-      
-      const prospectsWithType = prospectsData.map(r => ({ ...r, type: 'prospect' }));
-      const etudiantsWithType = etudiantsData.map(r => ({ ...r, type: 'etudiant' }));
-      const diplomesWithType = diplomesData.map(r => ({ ...r, type: 'diplome' }));
-      
-      const allRelances = [...prospectsWithType, ...etudiantsWithType, ...diplomesWithType]
-        .sort((a, b) => a.dateRelance.localeCompare(b.dateRelance));
-      
+
+      const allRelances = [
+        ...prospectsData.map(r => ({ ...r, type: 'prospect' })),
+        ...etudiantsData.map(r => ({ ...r, type: 'etudiant' })),
+        ...diplomesData.map(r => ({ ...r, type: 'diplome' })),
+      ].sort((a, b) => a.dateRelance.localeCompare(b.dateRelance));
+
       setRelances(allRelances);
     } catch (err) {
       console.error('Erreur détaillée:', err);
@@ -91,37 +101,23 @@ export default function Home() {
 
   useEffect(() => { loadRelances(); }, [loadRelances]);
 
-  // ── Fonction générique pour créer une relance selon le type ──────────────
-  const handleCreateRelance = async (type, id, { dateRelance, commentaire, formationId }) => {
-    if (type === 'prospect') {
-      return await createRelance(id, { dateRelance, commentaire, formationId });
-    } else if (type === 'etudiant') {
-      return await createEtudiantRelance(id, { dateRelance, commentaire, formationId });
-    } else {
-      return await createDiplomeRelance(id, { dateRelance, commentaire, formationId });
-    }
+  // ── Helpers génériques ────────────────────────────────────────────────────
+  const handleCreateRelance = async (type, id, { dateRelance, commentaire, formationIds }) => {
+    if (type === 'prospect') return await createRelance(id, { dateRelance, commentaire, formationIds });
+    if (type === 'etudiant') return await createEtudiantRelance(id, { dateRelance, commentaire, formationIds });
+    return await createDiplomeRelance(id, { dateRelance, commentaire, formationIds });
   };
 
-  // ── Fonction générique pour supprimer une relance ────────────────────────
   const handleDeleteRelance = async (id, type) => {
-    if (type === 'prospect') {
-      await deleteRelance(id);
-    } else if (type === 'etudiant') {
-      await deleteEtudiantRelance(id);
-    } else {
-      await deleteDiplomeRelance(id);
-    }
+    if (type === 'prospect') await deleteRelance(id);
+    else if (type === 'etudiant') await deleteEtudiantRelance(id);
+    else await deleteDiplomeRelance(id);
   };
 
-  // ── Fonction générique pour l'action OK ──────────────────────────────────
-  const handleActionOk = async (id, type, notes) => {
-    if (type === 'prospect') {
-      return await actionOk(id, notes);
-    } else if (type === 'etudiant') {
-      return await actionOkEtudiant(id, notes);
-    } else {
-      return await actionOkDiplome(id, notes);
-    }
+  const handleActionOk = async (id, type, payload) => {
+    if (type === 'prospect') return await actionOk(id, payload);
+    if (type === 'etudiant') return await actionOkEtudiant(id, payload);
+    return await actionOkDiplome(id, payload);
   };
 
   // ── Suppression ───────────────────────────────────────────────────────────
@@ -135,18 +131,20 @@ export default function Home() {
       await handleDeleteRelance(deleteConfirmId, deleteType);
       setRelances((prev) => prev.filter((r) => r.id !== deleteConfirmId));
     } catch (err) { console.error(err); }
-    finally { 
+    finally {
       setDeleteConfirmId(null);
       setDeleteType(null);
     }
   };
 
-  // ── Ouvrir le prompt OK ───────────────────────────────────────────────────
+  // ── Ouvrir popup OK ───────────────────────────────────────────────────────
   const openOkPrompt = (relance) => {
     setPendingOkId(relance.id);
     setPendingRelance(relance);
     setPendingType(relance.type);
+    setOkTypeEchange('appel');
     setOkNotes('');
+    setOkContenu('');
     setShowOkPrompt(true);
   };
 
@@ -156,18 +154,35 @@ export default function Home() {
     try {
       setSavingId(pendingOkId);
       setShowOkPrompt(false);
-      const { relance: updated } = await handleActionOk(pendingOkId, pendingType, okNotes);
-      setRelances((prev) => prev.map((r) => (r.id === updated.id ? { ...updated, type: pendingType } : r)));
-      
-      // Stocker les infos pour reprogrammation
+
+      const { relance: updated } = await handleActionOk(pendingOkId, pendingType, {
+        type_echange: okTypeEchange,
+        notes:        okNotes,
+        contenu:      okContenu,
+      });
+
+      setRelances((prev) =>
+        prev.map((r) => (r.id === updated.id ? { ...updated, type: pendingType } : r))
+      );
+
       let targetId = null;
-      if (pendingType === 'prospect') targetId = updated.prospectId;
-      else if (pendingType === 'etudiant') targetId = updated.etudiantId;
-      else targetId = updated.diplomeId;
-      
-      setReprogData({
-        id: targetId,
+      let targetFormations = [];
+
+      if (pendingType === 'prospect') {
+        targetId = updated.prospectId;
+        targetFormations = updated.formationsList || [];
+      } else if (pendingType === 'etudiant') {
+        targetId = updated.etudiantId;
+        targetFormations = updated.formationsList || [];
+      } else {
+        targetId = updated.diplomeId;
+        targetFormations = updated.formationsList || [];
+      }
+
+      setReprogData({ 
+        id: targetId, 
         type: pendingType,
+        formations: targetFormations
       });
       setReprogModal(true);
     } catch (err) {
@@ -181,14 +196,20 @@ export default function Home() {
   };
 
   // ── Reprogrammer ──────────────────────────────────────────────────────────
-  const handleReprog = async ({ dateRelance, commentaire }) => {
+  const handleReprog = async ({ dateRelance, commentaire, formationIds }) => {
     if (!reprogData) return;
     try {
       setModalLoading(true);
-      const newR = await handleCreateRelance(reprogData.type, reprogData.id, { 
-        dateRelance, 
+      
+      let finalFormationIds = formationIds;
+      if ((!finalFormationIds || finalFormationIds.length === 0) && reprogData.formations?.length > 0) {
+        finalFormationIds = reprogData.formations.map(f => f.id);
+      }
+      
+      const newR = await handleCreateRelance(reprogData.type, reprogData.id, {
+        dateRelance,
         commentaire,
-        formationId: null 
+        formationIds: finalFormationIds,
       });
       setRelances((prev) => [{ ...newR, type: reprogData.type }, ...prev]);
       setReprogModal(false);
@@ -200,49 +221,27 @@ export default function Home() {
     }
   };
 
-  // ── Navigation vers la fiche appropriée ──────────────────────────────────
+  // ── Navigation ────────────────────────────────────────────────────────────
   const handleNavigate = (relance) => {
-    if (relance.type === 'prospect') {
-      navigate(`/prospects?id=${relance.prospectId}`);
-    } else if (relance.type === 'etudiant') {
-      navigate(`/etudiants?id=${relance.etudiantId}`);
-    } else {
-      navigate(`/diplomes?id=${relance.diplomeId}`);
-    }
+    if (relance.type === 'prospect')      navigate(`/prospects?id=${relance.prospectId}`);
+    else if (relance.type === 'etudiant') navigate(`/etudiants?id=${relance.etudiantId}`);
+    else                                  navigate(`/diplomes?id=${relance.diplomeId}`);
   };
-
-  const addTask = () => {
-    if (!newTask.title.trim()) return;
-    setTasks([...tasks, { ...newTask, id: Date.now(), done: false }]);
-    setNewTask({ title: '', description: '', urgent: false });
-    setShowTaskForm(false);
-  };
-  const toggleTask = (id) => setTasks(tasks.map((t) => (t.id === id ? { ...t, done: !t.done } : t)));
-  const deleteTask = (id) => setTasks(tasks.filter((t) => t.id !== id));
 
   // ── Filtrage + tri ────────────────────────────────────────────────────────
   const filteredRelances = relances
     .filter((r) => {
-      if (reminderFilter === 'done')     return r.statutCalc === 'fait';
-      if (reminderFilter === 'pending')  return ['en_retard', 'aujourd_hui'].includes(r.statutCalc);
-      if (reminderFilter === 'upcoming') return r.statutCalc === 'a_venir';
+      if (reminderFilter === 'en_retard')    return r.statutCalc === 'en_retard';
+      if (reminderFilter === 'aujourd_hui')  return r.statutCalc === 'aujourd_hui';
+      if (reminderFilter === 'a_venir')      return r.statutCalc === 'a_venir';
+      if (reminderFilter === 'fait')         return r.statutCalc === 'fait';
       return true;
     })
     .filter((r) => {
       let nom, prenom, telephone;
-      if (r.type === 'prospect') {
-        nom = r.prospectNom;
-        prenom = r.prospectPrenom;
-        telephone = r.prospectTelephone;
-      } else if (r.type === 'etudiant') {
-        nom = r.etudiantNom;
-        prenom = r.etudiantPrenom;
-        telephone = r.etudiantTelephone;
-      } else {
-        nom = r.diplomeNom;
-        prenom = r.diplomePrenom;
-        telephone = r.diplomeTelephone;
-      }
+      if (r.type === 'prospect')      { nom = r.prospectNom; prenom = r.prospectPrenom; telephone = r.prospectTelephone; }
+      else if (r.type === 'etudiant') { nom = r.etudiantNom; prenom = r.etudiantPrenom; telephone = r.etudiantTelephone; }
+      else                            { nom = r.diplomeNom;  prenom = r.diplomePrenom;  telephone = r.diplomeTelephone; }
       return `${prenom} ${nom}`.toLowerCase().includes(reminderSearch.toLowerCase()) ||
              (telephone || '').includes(reminderSearch);
     })
@@ -253,8 +252,21 @@ export default function Home() {
       return a.dateRelance.localeCompare(b.dateRelance);
     });
 
+  // ── Compteurs par statut ──────────────────────────────────────────────────
+  const countByStatut = (statut) => relances.filter(r => r.statutCalc === statut).length;
+  const totalActives  = relances.filter(r => r.statutCalc !== 'fait').length;
+
   const fmtDate = (d) =>
     d ? new Date(d).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+
+  // ── Filtres disponibles ───────────────────────────────────────────────────
+  const FILTERS = [
+    { key: 'all',          label: 'Tous',         count: relances.length },
+    { key: 'en_retard',    label: 'En retard',    count: countByStatut('en_retard') },
+    { key: 'aujourd_hui',  label: "Aujourd'hui",  count: countByStatut('aujourd_hui') },
+    { key: 'a_venir',      label: 'À venir',      count: countByStatut('a_venir') },
+    { key: 'fait',         label: 'Terminées',    count: countByStatut('fait') },
+  ];
 
   // ═══════════════════════════════════════════════════════════════════════════
   // RENDER
@@ -262,250 +274,262 @@ export default function Home() {
   return (
     <Layout>
       <div className="home-dashboard">
-        {/* LEFT PANEL - TASKS */}
-        <section className="tasks-panel">
-          <div className="panel-header">
-            <h2 className="panel-title">
-              <i className="fa-solid fa-list-check"></i> Tâches
-            </h2>
-            <button className="btn-add" onClick={() => setShowTaskForm(!showTaskForm)}>
-              <i className="fa-solid fa-plus"></i> Ajouter
-            </button>
-          </div>
 
-          {showTaskForm && (
-            <div className="task-form">
-              <input
-                className="form-input"
-                placeholder="Titre de la tâche..."
-                value={newTask.title}
-                onChange={(e) => setNewTask({ ...newTask, title: e.target.value })}
-              />
-              <textarea
-                className="form-textarea"
-                placeholder="Description..."
-                value={newTask.description}
-                onChange={(e) => setNewTask({ ...newTask, description: e.target.value })}
-              />
-              <div className="form-row">
-                <label className="urgency-toggle">
-                  <input
-                    type="checkbox"
-                    checked={newTask.urgent}
-                    onChange={(e) => setNewTask({ ...newTask, urgent: e.target.checked })}
-                  />
-                  <span>Urgent</span>
-                </label>
-                <div className="form-actions">
-                  <button className="btn-cancel" onClick={() => setShowTaskForm(false)}>Annuler</button>
-                  <button className="btn-save" onClick={addTask}>Enregistrer</button>
+        {/* ══ TITRE PRINCIPAL ══ */}
+        <div className="home-page-header">
+          <h1 className="home-page-title">
+            <i className="fa-solid fa-bell"></i> Rappels &amp; Relances
+          </h1>
+          {!relLoading && (
+            <span className="home-total-badge">{totalActives} actives</span>
+          )}
+        </div>
+
+        <div className="home-content-row">
+
+          {/* ══════════════════════════════════════════
+              VUE D'ENSEMBLE — colonne gauche
+          ══════════════════════════════════════════ */}
+          <aside className="overview-panel">
+            <div className="overview-header">
+              <i className="fa-solid fa-chart-pie"></i>
+              <span>Vue d'ensemble</span>
+            </div>
+
+            <div className="overview-stats">
+              <div
+                className={`overview-stat-row ${reminderFilter === 'aujourd_hui' ? 'stat-active' : ''}`}
+                onClick={() => setReminderFilter(reminderFilter === 'aujourd_hui' ? 'all' : 'aujourd_hui')}
+              >
+                <div className="stat-icon-wrap stat-today-icon">
+                  <i className="fa-solid fa-sun"></i>
                 </div>
+                <span className="stat-label">Aujourd'hui</span>
+                <span className="stat-count stat-today">{countByStatut('aujourd_hui')}</span>
+              </div>
+
+              <div
+                className={`overview-stat-row ${reminderFilter === 'a_venir' ? 'stat-active' : ''}`}
+                onClick={() => setReminderFilter(reminderFilter === 'a_venir' ? 'all' : 'a_venir')}
+              >
+                <div className="stat-icon-wrap stat-future-icon">
+                  <i className="fa-solid fa-calendar-days"></i>
+                </div>
+                <span className="stat-label">À venir</span>
+                <span className="stat-count stat-future">{countByStatut('a_venir')}</span>
+              </div>
+
+              <div
+                className={`overview-stat-row ${reminderFilter === 'en_retard' ? 'stat-active' : ''}`}
+                onClick={() => setReminderFilter(reminderFilter === 'en_retard' ? 'all' : 'en_retard')}
+              >
+                <div className="stat-icon-wrap stat-late-icon">
+                  <i className="fa-solid fa-triangle-exclamation"></i>
+                </div>
+                <span className="stat-label">En retard</span>
+                <span className="stat-count stat-late">{countByStatut('en_retard')}</span>
+              </div>
+
+              <div
+                className={`overview-stat-row ${reminderFilter === 'fait' ? 'stat-active' : ''}`}
+                onClick={() => setReminderFilter(reminderFilter === 'fait' ? 'all' : 'fait')}
+              >
+                <div className="stat-icon-wrap stat-done-icon">
+                  <i className="fa-solid fa-circle-check"></i>
+                </div>
+                <span className="stat-label">Terminées</span>
+                <span className="stat-count stat-done">{countByStatut('fait')}</span>
               </div>
             </div>
-          )}
 
-          <div className="tasks-table-wrap">
-            <table className="tasks-table">
-              <thead>
-                <tr>
-                  <th style={{ width: 36 }}></th>
-                  <th>Tâche</th>
-                  <th>Description</th>
-                  <th style={{ width: 100 }}>Urgence</th>
-                  <th style={{ width: 48 }}></th>
-                </tr>
-              </thead>
-              <tbody>
-                {tasks.length === 0 && (
-                  <tr><td colSpan={5} className="empty-row">Aucune tâche pour l'instant</td></tr>
-                )}
-                {tasks.map((task) => (
-                  <tr key={task.id} className={task.done ? 'task-row done-row' : 'task-row'}>
-                    <td>
-                      <input type="checkbox" className="task-check"
-                        checked={task.done} onChange={() => toggleTask(task.id)} />
-                    </td>
-                    <td className="task-title-cell">{task.title}</td>
-                    <td className="task-desc-cell">{task.description}</td>
-                    <td>
-                      <span className={task.urgent ? 'badge-urgent' : 'badge-normal'}>
-                        {task.urgent ? 'Urgent' : 'Normal'}
-                      </span>
-                    </td>
-                    <td>
-                      <button className="btn-delete-task" onClick={() => deleteTask(task.id)}>
-                        <i className="fa-solid fa-xmark"></i>
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        {/* RIGHT PANEL - RELANCES (PROSPECTS + ÉTUDIANTS + DIPLÔMÉS) */}
-        <section className="reminders-panel">
-          <div className="panel-header">
-            <h2 className="panel-title">
-              <i className="fa-solid fa-bell"></i> Rappels & Relances
-            </h2>
-            {!relLoading && (
-              <span className="relances-total-badge">
-                {filteredRelances.filter((r) => r.statutCalc !== 'fait').length} actives
-              </span>
-            )}
-          </div>
-
-          <div className="reminder-filters">
-            <input
-              className="reminder-search"
-              placeholder="🔍 Rechercher nom ou tél..."
-              value={reminderSearch}
-              onChange={(e) => setReminderSearch(e.target.value)}
-            />
-            <div className="filter-tabs">
-              {[
-                { key: 'all',      label: 'Tous' },
-                { key: 'pending',  label: 'En attente' },
-                { key: 'upcoming', label: 'À venir' },
-                { key: 'done',     label: 'Fait' },
-              ].map((f) => (
-                <button
-                  key={f.key}
-                  className={`filter-tab ${reminderFilter === f.key ? 'active' : ''}`}
-                  onClick={() => setReminderFilter(f.key)}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="reminder-legend">
-            <span className="leg late">● En retard</span>
-            <span className="leg today">● Aujourd'hui</span>
-            <span className="leg future">● À venir</span>
-            <span className="leg donec">● Fait</span>
-          </div>
-
-          {relLoading && (
-            <div className="relances-loading-home">
-              <i className="fa-solid fa-spinner fa-spin"></i> Chargement des relances…
-            </div>
-          )}
-          {relError && (
-            <div className="relances-error-home">
-              <i className="fa-solid fa-triangle-exclamation"></i> {relError}
-              <button onClick={loadRelances} className="btn-retry">Réessayer</button>
-            </div>
-          )}
-
-          {!relLoading && !relError && (
-            <div className="reminders-list">
-              {filteredRelances.length === 0 && (
-                <div className="empty-reminders">Aucun rappel trouvé</div>
-              )}
-
-              {filteredRelances.map((r) => {
-                const cfg = STATUT_CONFIG[r.statutCalc] || STATUT_CONFIG.a_venir;
-                const isDone = r.statutCalc === 'fait';
-                const isBusy = savingId === r.id;
-                let typeLabel, name, phone, formation;
-                
-                if (r.type === 'prospect') {
-                  typeLabel = '🎯 Prospect';
-                  name = `${r.prospectPrenom} ${r.prospectNom}`;
-                  phone = r.prospectTelephone;
-                  formation = r.formationNom;
-                } else if (r.type === 'etudiant') {
-                  typeLabel = '🎓 Étudiant';
-                  name = `${r.etudiantPrenom} ${r.etudiantNom}`;
-                  phone = r.etudiantTelephone;
-                  formation = r.formationNom;
-                } else {
-                  typeLabel = '📜 Diplômé';
-                  name = `${r.diplomePrenom} ${r.diplomeNom}`;
-                  phone = r.diplomeTelephone;
-                  formation = r.formationNom || r.diplomeFormation;
-                }
-
-                return (
-                  <div key={`${r.type}-${r.id}`} className={`reminder-card ${cfg.cardCls}`}>
-                    <div className="reminder-left">
-                      {isDone ? (
-                        <button type="button" className="reminder-ok-btn ok-done" title="Appel déjà effectué" disabled>
-                          <i className="fa-solid fa-circle-check"></i>
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className="reminder-ok-btn"
-                          title="Cliquer pour confirmer l'appel effectué"
-                          disabled={isBusy}
-                          onClick={() => openOkPrompt(r)}
-                        >
-                          {isBusy
-                            ? <i className="fa-solid fa-spinner fa-spin"></i>
-                            : <i className="fa-solid fa-phone-volume"></i>
-                          }
-                        </button>
-                      )}
-
-                      <div className="reminder-info">
-                        <div className="reminder-name">
-                          <span className="reminder-type-badge">{typeLabel}</span>
-                          {name}
-                        </div>
-                        <div className="reminder-phone">
-                          <i className="fa-solid fa-phone"></i> {phone}
-                        </div>
-                        <div className="reminder-date">
-                          <i className="fa-regular fa-calendar"></i> {fmtDate(r.dateRelance)}
-                        </div>
-                        {formation && (
-                          <div className="reminder-formation">
-                            <i className="fa-solid fa-graduation-cap"></i> {formation}
-                          </div>
-                        )}
-                        {r.commentaire && (
-                          <div className="reminder-comment">
-                            <i className="fa-regular fa-comment"></i> {r.commentaire}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="reminder-right">
-                      <span className={`reminder-badge ${cfg.badgeCls}`}>{cfg.label}</span>
-                      <div className="reminder-actions">
-                        <button
-                          type="button"
-                          className="btn-detail"
-                          title="Voir détails"
-                          onClick={() => setDetailModal(r)}
-                        >
-                          <i className="fa-solid fa-eye"></i>
-                        </button>
-                        <button
-                          type="button"
-                          className="btn-delete-reminder"
-                          title="Supprimer"
-                          onClick={() => handleDelete(r)}
-                        >
-                          <i className="fa-solid fa-xmark"></i>
-                        </button>
-                      </div>
-                    </div>
+            {/* Taux de suivi */}
+            {!relLoading && relances.length > 0 && (() => {
+              const pct = Math.round((countByStatut('fait') / relances.length) * 100);
+              const r   = 40;
+              const circ = 2 * Math.PI * r;
+              const dash = (pct / 100) * circ;
+              return (
+                <div className="overview-donut-wrap">
+                  <p className="donut-label">Taux de suivi</p>
+                  <div className="donut-container">
+                    <svg viewBox="0 0 100 100" className="donut-svg">
+                      <circle cx="50" cy="50" r={r} fill="none" stroke="#E5E7EB" strokeWidth="10" />
+                      <circle
+                        cx="50" cy="50" r={r}
+                        fill="none"
+                        stroke="#4aa3c7"
+                        strokeWidth="10"
+                        strokeDasharray={`${dash} ${circ - dash}`}
+                        strokeLinecap="round"
+                        transform="rotate(-90 50 50)"
+                      />
+                    </svg>
+                    <span className="donut-pct">{pct}%</span>
                   </div>
-                );
-              })}
+                </div>
+              );
+            })()}
+          </aside>
+
+          {/* ══════════════════════════════════════════
+              LISTE RELANCES — colonne droite
+          ══════════════════════════════════════════ */}
+          <section className="reminders-panel">
+
+            {/* Barre recherche + filtres */}
+            <div className="reminder-filters">
+              <input
+                className="reminder-search"
+                placeholder="🔍 Rechercher nom ou tél..."
+                value={reminderSearch}
+                onChange={(e) => setReminderSearch(e.target.value)}
+              />
+              <div className="filter-tabs">
+                {FILTERS.map((f) => (
+                  <button
+                    key={f.key}
+                    className={`filter-tab ${reminderFilter === f.key ? 'active' : ''} filter-tab-${f.key}`}
+                    onClick={() => setReminderFilter(f.key)}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
             </div>
-          )}
-        </section>
+
+            {/* Légende */}
+            <div className="reminder-legend">
+              <span className="leg late">● En retard</span>
+              <span className="leg today">● Aujourd'hui</span>
+              <span className="leg future">● À venir</span>
+              <span className="leg donec">● Fait</span>
+            </div>
+
+            {relLoading && (
+              <div className="relances-loading-home">
+                <i className="fa-solid fa-spinner fa-spin"></i> Chargement des relances…
+              </div>
+            )}
+            {relError && (
+              <div className="relances-error-home">
+                <i className="fa-solid fa-triangle-exclamation"></i> {relError}
+                <button onClick={loadRelances} className="btn-retry">Réessayer</button>
+              </div>
+            )}
+
+            {!relLoading && !relError && (
+              <div className="reminders-list">
+                {filteredRelances.length === 0 && (
+                  <div className="empty-reminders">Aucun rappel trouvé</div>
+                )}
+
+                {filteredRelances.map((r) => {
+                  const cfg    = STATUT_CONFIG[r.statutCalc] || STATUT_CONFIG.a_venir;
+                  const isDone = r.statutCalc === 'fait';
+                  const isBusy = savingId === r.id;
+                  let name, phone, formationsList;
+
+                  if (r.type === 'prospect') {
+                    name          = `${r.prospectPrenom} ${r.prospectNom}`;
+                    phone         = r.prospectTelephone;
+                    formationsList = r.formationsList || [];
+                  } else if (r.type === 'etudiant') {
+                    name          = `${r.etudiantPrenom} ${r.etudiantNom}`;
+                    phone         = r.etudiantTelephone;
+                    formationsList = r.formationsList || [];
+                  } else {
+                    name          = `${r.diplomePrenom} ${r.diplomeNom}`;
+                    phone         = r.diplomeTelephone;
+                    formationsList = r.formationsList || [];
+                  }
+
+                  return (
+                    <div key={`${r.type}-${r.id}`} className={`reminder-card ${cfg.cardCls}`}>
+                      <div className="reminder-left">
+                        {isDone ? (
+                          <button type="button" className="reminder-ok-btn ok-done" disabled>
+                            <i className="fa-solid fa-circle-check"></i>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="reminder-ok-btn"
+                            title="Confirmer l'appel effectué"
+                            disabled={isBusy}
+                            onClick={() => openOkPrompt(r)}
+                          >
+                            {isBusy
+                              ? <i className="fa-solid fa-spinner fa-spin"></i>
+                              : <i className="fa-solid fa-phone-volume"></i>
+                            }
+                          </button>
+                        )}
+
+                        <div className="reminder-info">
+                          {/* Nom + badge type séparés */}
+                          <div className="reminder-name-row">
+                            <span className="reminder-name">{name}</span>
+                            <span className={`reminder-type-pill type-${r.type}`}>
+                              {r.type === 'prospect' ? '🎯 Prospect'
+                               : r.type === 'etudiant' ? '🎓 Étudiant'
+                               : '📜 Diplômé'}
+                            </span>
+                          </div>
+
+                          <div className="reminder-phone">
+                            <i className="fa-solid fa-phone"></i> {phone}
+                          </div>
+                          <div className="reminder-date">
+                            <i className="fa-regular fa-calendar"></i> {fmtDate(r.dateRelance)}
+                          </div>
+                          
+                          {formationsList && formationsList.length > 0 && (
+                            <div className="reminder-formations-list">
+                              {formationsList.map((f, idx) => (
+                                <span key={f.id || idx} className="reminder-formation-badge">
+                                  {f.intitule || f.label || f}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                          
+                          {r.commentaire && (
+                            <div className="reminder-comment">
+                              <i className="fa-regular fa-comment"></i> {r.commentaire}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="reminder-right">
+                        <span className={`reminder-badge ${cfg.badgeCls}`}>{cfg.label}</span>
+                        <div className="reminder-actions">
+                          <button
+                            type="button"
+                            className="btn-detail"
+                            onClick={() => setDetailModal(r)}
+                          >
+                            <i className="fa-solid fa-eye"></i>
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-delete-reminder"
+                            onClick={() => handleDelete(r)}
+                          >
+                            <i className="fa-solid fa-xmark"></i>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </div>
       </div>
 
-      {/* MODAL DÉTAIL */}
+      {/* ════ MODAL DÉTAIL ════ */}
       {detailModal && (
         <div className="modal-overlay show" onClick={() => setDetailModal(null)}>
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
@@ -517,9 +541,12 @@ export default function Home() {
             </div>
             <div className="modal-body">
               <div className="modal-row">
-                <span className="modal-label"><i className="fa-solid fa-user"></i> {detailModal.type === 'prospect' ? 'Prospect' : detailModal.type === 'etudiant' ? 'Étudiant' : 'Diplômé'}</span>
+                <span className="modal-label">
+                  <i className="fa-solid fa-user"></i>{' '}
+                  {detailModal.type === 'prospect' ? 'Prospect' : detailModal.type === 'etudiant' ? 'Étudiant' : 'Diplômé'}
+                </span>
                 <span className="modal-value">
-                  {detailModal.type === 'prospect' 
+                  {detailModal.type === 'prospect'
                     ? `${detailModal.prospectPrenom} ${detailModal.prospectNom}`
                     : detailModal.type === 'etudiant'
                     ? `${detailModal.etudiantPrenom} ${detailModal.etudiantNom}`
@@ -529,19 +556,13 @@ export default function Home() {
               <div className="modal-row">
                 <span className="modal-label"><i className="fa-solid fa-phone"></i> Téléphone</span>
                 <span className="modal-value">
-                  {detailModal.type === 'prospect' 
-                    ? detailModal.prospectTelephone 
+                  {detailModal.type === 'prospect'
+                    ? detailModal.prospectTelephone
                     : detailModal.type === 'etudiant'
                     ? detailModal.etudiantTelephone
                     : detailModal.diplomeTelephone}
                 </span>
               </div>
-              {detailModal.formationNom && (
-                <div className="modal-row">
-                  <span className="modal-label"><i className="fa-solid fa-graduation-cap"></i> Formation</span>
-                  <span className="modal-value">{detailModal.formationNom}</span>
-                </div>
-              )}
               <div className="modal-row">
                 <span className="modal-label"><i className="fa-regular fa-calendar"></i> Date relance</span>
                 <span className="modal-value">
@@ -550,6 +571,28 @@ export default function Home() {
                   })}
                 </span>
               </div>
+
+              {(detailModal.formations_nom || (detailModal.formationsList && detailModal.formationsList.length > 0)) && (
+                <div className="modal-row">
+                  <span className="modal-label">
+                    <i className="fa-solid fa-graduation-cap"></i> Formation(s)
+                  </span>
+                  <span className="modal-value">
+                    {detailModal.formationsList && detailModal.formationsList.length > 0 ? (
+                      <div className="modal-formations-list">
+                        {detailModal.formationsList.map((f, idx) => (
+                          <span key={f.id || idx} className="modal-formation-badge">
+                            {f.intitule || f.label || f}
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      detailModal.formations_nom
+                    )}
+                  </span>
+                </div>
+              )}
+
               {detailModal.commentaire && (
                 <div className="modal-row">
                   <span className="modal-label"><i className="fa-regular fa-comment"></i> Commentaire</span>
@@ -562,19 +605,12 @@ export default function Home() {
                 <button
                   type="button"
                   className="btn-ok-from-detail"
-                  onClick={() => {
-                    setDetailModal(null);
-                    openOkPrompt(detailModal);
-                  }}
+                  onClick={() => { setDetailModal(null); openOkPrompt(detailModal); }}
                 >
                   <i className="fa-solid fa-phone-volume"></i> Appel effectué
                 </button>
               )}
-              <button
-                type="button"
-                className="btn-goto-prospect"
-                onClick={() => handleNavigate(detailModal)}
-              >
+              <button type="button" className="btn-goto-prospect" onClick={() => handleNavigate(detailModal)}>
                 <i className="fa-solid fa-arrow-right"></i> Voir la fiche
               </button>
             </div>
@@ -582,7 +618,7 @@ export default function Home() {
         </div>
       )}
 
-      {/* PROMPT OK */}
+      {/* ════ POPUP OK ════ */}
       {showOkPrompt && (
         <div className="modal-overlay show" onClick={() => setShowOkPrompt(false)}>
           <div className="relance-modal-card" onClick={(e) => e.stopPropagation()}>
@@ -590,36 +626,73 @@ export default function Home() {
               <div className="relance-modal-icon ok-icon">
                 <i className="fa-solid fa-phone-volume"></i>
               </div>
-              <h3 className="relance-modal-title">Appel effectué</h3>
+              <h3 className="relance-modal-title">Échange effectué</h3>
               <button type="button" className="relance-modal-close" onClick={() => setShowOkPrompt(false)}>
                 <i className="fa-solid fa-xmark"></i>
               </button>
             </div>
             <div className="relance-modal-body">
               {pendingRelance && (
-                <div className="ok-prompt-info">
+                <p className="ok-prompt-info">
                   <i className="fa-solid fa-circle-info" style={{ color: '#3b82f6' }}></i>{' '}
-                  Vous confirmez l'appel pour{' '}
+                  Échange pour{' '}
                   <strong>
-                    {pendingRelance.type === 'prospect' 
+                    {pendingRelance.type === 'prospect'
                       ? `${pendingRelance.prospectPrenom} ${pendingRelance.prospectNom}`
                       : pendingRelance.type === 'etudiant'
                       ? `${pendingRelance.etudiantPrenom} ${pendingRelance.etudiantNom}`
                       : `${pendingRelance.diplomePrenom} ${pendingRelance.diplomeNom}`}
-                  </strong>.
-                </div>
+                  </strong>
+                </p>
               )}
               <div className="relance-field">
                 <label className="relance-label">
-                  <i className="fa-regular fa-comment"></i> Notes sur l'échange
+                  <i className="fa-solid fa-phone"></i> Type d'échange
+                </label>
+                <div className="echange-type-radios">
+                  {TYPE_ECHANGE_OPTIONS.map((opt) => (
+                    <label
+                      key={opt.value}
+                      className={`echange-type-radio ${okTypeEchange === opt.value ? 'active' : ''}`}
+                    >
+                      <input
+                        type="radio"
+                        name="ok-type-home"
+                        value={opt.value}
+                        checked={okTypeEchange === opt.value}
+                        onChange={() => setOkTypeEchange(opt.value)}
+                      />
+                      {opt.label}
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <div className="relance-field">
+                <label className="relance-label">
+                  <i className="fa-solid fa-fire"></i> Niveau d'intérêt
+                  <span className="optional-tag">optionnel</span>
+                </label>
+                <select
+                  className="relance-input"
+                  value={okNotes}
+                  onChange={(e) => setOkNotes(e.target.value)}
+                >
+                  {NOTES_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>{o.label}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="relance-field">
+                <label className="relance-label">
+                  <i className="fa-regular fa-comment"></i> Résumé de l'échange
                   <span className="optional-tag">optionnel</span>
                 </label>
                 <textarea
                   className="relance-textarea"
-                  placeholder="Ex : Intéressé, souhaite rappeler la semaine prochaine…"
+                  placeholder="Ex : Le prospect demande les prix, souhaite rappeler la semaine prochaine…"
                   rows={3}
-                  value={okNotes}
-                  onChange={(e) => setOkNotes(e.target.value)}
+                  value={okContenu}
+                  onChange={(e) => setOkContenu(e.target.value)}
                   autoFocus
                 />
               </div>
@@ -628,10 +701,16 @@ export default function Home() {
               <button type="button" className="btn-relance-cancel" onClick={() => setShowOkPrompt(false)}>
                 Annuler
               </button>
-              <button type="button" className="btn-relance-save btn-ok" onClick={confirmOk} disabled={savingId !== null}>
+              <button
+                type="button"
+                className="btn-relance-save btn-ok"
+                onClick={confirmOk}
+                disabled={savingId !== null}
+              >
                 {savingId !== null
                   ? <><i className="fa-solid fa-spinner fa-spin"></i> Enregistrement…</>
-                  : <><i className="fa-solid fa-check-double"></i> Confirmer l'appel</>}
+                  : <><i className="fa-solid fa-check-double"></i> Confirmer</>
+                }
               </button>
             </div>
           </div>
@@ -641,13 +720,11 @@ export default function Home() {
       {/* MODAL REPROGRAMMATION */}
       <RelanceModal
         isOpen={reprogModal}
-        onClose={() => {
-          setReprogModal(false);
-          setReprogData(null);
-        }}
+        onClose={() => { setReprogModal(false); setReprogData(null); }}
         onSave={handleReprog}
         loading={modalLoading}
         title="Programmer une autre relance ?"
+        formations={reprogData?.formations || []}
       />
 
       {/* MODAL CONFIRMATION SUPPRESSION */}
@@ -655,8 +732,8 @@ export default function Home() {
         <div className="modal-overlay show" onClick={() => setDeleteConfirmId(null)}>
           <div className="modal-card delete-confirm-card" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
-              <h3 style={{ display:'flex', alignItems:'center', gap:8 }}>
-                <span style={{ background:'#FEF2F2', color:'#EF4444', borderRadius:'50%', width:32, height:32, display:'flex', alignItems:'center', justifyContent:'center', fontSize:14 }}>
+              <h3 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span style={{ background: '#FEF2F2', color: '#EF4444', borderRadius: '50%', width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14 }}>
                   <i className="fa-solid fa-trash"></i>
                 </span>
                 Supprimer la relance
@@ -665,14 +742,14 @@ export default function Home() {
                 <i className="fa-solid fa-xmark"></i>
               </button>
             </div>
-            <div className="modal-body" style={{ padding:'24px 24px 8px' }}>
-              <p style={{ fontSize:14, color:'#475569', lineHeight:1.6 }}>
-                <i className="fa-solid fa-triangle-exclamation" style={{ color:'#F97316', marginRight:6 }}></i>
+            <div className="modal-body" style={{ padding: '24px 24px 8px' }}>
+              <p style={{ fontSize: 14, color: '#475569', lineHeight: 1.6 }}>
+                <i className="fa-solid fa-triangle-exclamation" style={{ color: '#F97316', marginRight: 6 }}></i>
                 Êtes-vous sûr de vouloir supprimer cette relance ?
               </p>
-              <p style={{ fontSize:12, color:'#94A3B8', marginTop:6 }}>Cette action est irréversible.</p>
+              <p style={{ fontSize: 12, color: '#94A3B8', marginTop: 6 }}>Cette action est irréversible.</p>
             </div>
-            <div className="modal-footer" style={{ gap:10 }}>
+            <div className="modal-footer" style={{ gap: 10 }}>
               <button type="button" className="btn-cancel-delete" onClick={() => setDeleteConfirmId(null)}>
                 Annuler
               </button>

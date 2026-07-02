@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import Layout from "../../components/Layout";
+import authService from "../../services/auth/authService";
 import {
   getFormations,
   getFormationsArchivees,
@@ -8,13 +9,20 @@ import {
   modifierFormation,
   supprimerFormation,
   archiverFormation,
+  archiverFormationsBulk,
   reactiverFormation,
   desactiverFormation,
   activerFormation,
   getCategoriesDisponibles,
   canDesactiverFormation,
+  getNouvellesFormations,
+  markFormationsAsRead,
 } from "../../services/infoCentre/formationService";
 import "../../styles/infoCentre/formations.css";
+
+// Normalise la valeur statut_session pour matcher les classes CSS (enlève accents)
+const normalizeStatut = (s) =>
+  (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "_").toLowerCase();
 
 const EMPTY_FORM = {
   intitule: "",
@@ -142,6 +150,12 @@ function ToggleSwitch({ checked, onChange, disabled, title }) {
 
 function Formations() {
   const navigate = useNavigate();
+  const isSuperAdmin = authService.isSuperAdmin();
+  
+  // ── Notification nouvelles formations (agent marketing uniquement) ──
+  const [newFormations, setNewFormations] = useState([]);
+  const [markingRead, setMarkingRead] = useState(false);
+
   const [activeTab, setActiveTab] = useState("actives");
   const [formations, setFormations] = useState([]);
   const [formationsArchivees, setFormationsArchivees] = useState([]);
@@ -149,7 +163,6 @@ function Formations() {
   const [loading, setLoading] = useState(true);
   const [togglingId, setTogglingId] = useState(null);
   
-  // État pour stocker les formations qui peuvent être désactivées
   const [canDesactiverMap, setCanDesactiverMap] = useState({});
 
   // Filtres
@@ -165,6 +178,9 @@ function Formations() {
   const [selectedArchivees, setSelectedArchivees] = useState([]);
   const [bulkArchiving, setBulkArchiving] = useState(false);
   const [bulkReactivating, setBulkReactivating] = useState(false);
+
+  // ── Archivage bloqué ──
+  const [archiveBlocked, setArchiveBlocked] = useState(null);
 
   // Modales
   const [modalDetail, setModalDetail] = useState(null);
@@ -195,6 +211,22 @@ function Formations() {
     fetchCategories();
   }, []);
 
+  // Charger les nouvelles formations au montage (agent marketing uniquement)
+  useEffect(() => {
+    if (isSuperAdmin) return;
+    const fetchNewFormations = async () => {
+      try {
+        const res = await getNouvellesFormations();
+        if (res.data.success) {
+          setNewFormations(res.data.formations);
+        }
+      } catch (err) {
+        console.error("Erreur chargement nouvelles formations:", err);
+      }
+    };
+    fetchNewFormations();
+  }, []);
+
   useEffect(() => {
     if (activeTab === "archivees" && formationsArchivees.length === 0) {
       fetchFormationsArchivees();
@@ -219,7 +251,6 @@ function Formations() {
       setFormations(formationsData);
       setCurrentPage(1);
       
-      // Vérifier pour chaque formation active si elle peut être désactivée
       const activeFormations = formationsData.filter(f => f.status === "active");
       const checks = await Promise.all(
         activeFormations.map(async (f) => {
@@ -269,6 +300,18 @@ function Formations() {
     setTimeout(() => setSuccesGlobal(""), 4000);
   };
 
+  const handleMarkAsRead = async () => {
+    setMarkingRead(true);
+    try {
+      await markFormationsAsRead();
+      setNewFormations([]);
+    } catch (err) {
+      console.error("Erreur lors du marquage comme lu:", err);
+    } finally {
+      setMarkingRead(false);
+    }
+  };
+
   const filteredActives = formations
     .filter((f) => f.status !== "archivee")
     .filter((f) => {
@@ -300,7 +343,6 @@ function Formations() {
   const endIndexArch = startIndexArch + itemsPerPage;
   const paginatedArchivees = filteredArchivees.slice(startIndexArch, endIndexArch);
 
-  // Filtrage des sessions
   const filteredSessions = (modalDetail?.sessions_list || []).filter((session) => {
     const searchMatch = !sessionSearch || 
       session.intitule_session?.toLowerCase().includes(sessionSearch.toLowerCase());
@@ -361,7 +403,8 @@ function Formations() {
     selectedArchivees.length > 0 && selectedArchivees.length < paginatedArchivees.length;
 
   const handleToggleStatus = async (formation) => {
-    // Vérifier si la désactivation est autorisée
+    if (!isSuperAdmin) return;
+    
     if (formation.status === "active" && !canDesactiverMap[formation.id]) {
       afficherSucces(`⚠️ Impossible de désactiver "${formation.intitule}" car elle possède des sessions en cours ou planifiées.`);
       return;
@@ -372,12 +415,10 @@ function Formations() {
       if (formation.status === "active") {
         await desactiverFormation(formation.id);
         afficherSucces(`"${formation.intitule}" a été désactivée`);
-        // Mettre à jour la map après désactivation
         setCanDesactiverMap(prev => ({ ...prev, [formation.id]: false }));
       } else if (formation.status === "desactivee") {
         await activerFormation(formation.id);
         afficherSucces(`"${formation.intitule}" a été activée`);
-        // Re-vérifier si la formation peut être désactivée après activation
         try {
           const response = await canDesactiverFormation(formation.id);
           setCanDesactiverMap(prev => ({ ...prev, [formation.id]: response.data.can_desactiver }));
@@ -395,22 +436,30 @@ function Formations() {
   };
 
   const handleBulkArchiver = async () => {
+    if (!isSuperAdmin) return;
     if (!selectedActives.length) return;
     try {
       setBulkArchiving(true);
-      await Promise.all(selectedActives.map((id) => archiverFormation(id)));
+      await archiverFormationsBulk(selectedActives);
       await fetchFormations();
       setFormationsArchivees([]);
       afficherSucces(`${selectedActives.length} formation(s) archivée(s)`);
       setSelectedActives([]);
     } catch (err) {
       console.error(err);
+      const data = err.response?.data;
+      if (err.response?.status === 409 && data?.error === 'archivage_bloque') {
+        setArchiveBlocked({ bloques: data.bloques });
+      } else {
+        afficherSucces("Erreur lors de l'archivage");
+      }
     } finally {
       setBulkArchiving(false);
     }
   };
 
   const handleBulkReactiver = async () => {
+    if (!isSuperAdmin) return;
     if (!selectedArchivees.length) return;
     try {
       setBulkReactivating(true);
@@ -421,12 +470,15 @@ function Formations() {
       setSelectedArchivees([]);
     } catch (err) {
       console.error(err);
+      afficherSucces("Erreur lors de la réactivation");
     } finally {
       setBulkReactivating(false);
     }
   };
 
   const handleAjout = async () => {
+    if (!isSuperAdmin) return;
+    
     if (!formAjout.intitule.trim()) {
       setErreursAjout({ intitule: "L'intitulé est requis" });
       return;
@@ -462,6 +514,7 @@ function Formations() {
   };
 
   const handleModif = async () => {
+    if (!isSuperAdmin) return;
     if (!modalModif) return;
     try {
       setSubmitLoading(true);
@@ -483,6 +536,7 @@ function Formations() {
   };
 
   const handleSupprimer = async () => {
+    if (!isSuperAdmin) return;
     if (!modalSuppr) return;
 
     try {
@@ -506,7 +560,7 @@ function Formations() {
         const sessionsCount = err.response.data.sessions_count;
         setErrServeurSuppression({
           type: 'has_sessions',
-          message: `⚠️ Cette formation possède ${sessionsCount} session(s) de formation associée(s).`,
+          message: `⚠️ Cette formation possède ${sessionsCount} session(s) non terminée(s).`,
           formationId: modalSuppr.id,
           formationName: modalSuppr.intitule,
           sessionsCount: sessionsCount
@@ -527,6 +581,7 @@ function Formations() {
   };
 
   const openModif = (f) => {
+    if (!isSuperAdmin) return;
     setFormModif({
       intitule: f.intitule,
       categorie: f.categorie,
@@ -584,6 +639,41 @@ function Formations() {
         <div className="success-message">{succesGlobal}</div>
       )}
 
+      {/* ── Bannière nouvelles formations (Agent Marketing uniquement) ── */}
+      {!isSuperAdmin && newFormations.length > 0 && (
+        <div className="notification-banner">
+          <div className="notification-banner-content">
+            <i className="fa-solid fa-bell"></i>
+            <div className="notification-text">
+              <strong>
+                {newFormations.length === 1
+                  ? "Nouvelle formation disponible :"
+                  : `${newFormations.length} nouvelles formations disponibles :`}
+              </strong>
+              <ul>
+                {newFormations.map(f => (
+                  <li key={f.id}>
+                    {f.intitule}
+                    <span className="notification-date">
+                      — créée le {new Date(f.date_creation).toLocaleDateString('fr-FR')}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <button
+              className="notification-mark-read"
+              onClick={handleMarkAsRead}
+              disabled={markingRead}
+            >
+              {markingRead
+                ? <i className="fa-solid fa-spinner fa-spin"></i>
+                : <><i className="fa-solid fa-check"></i> Marquer comme lu</>}
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="formations-tabs">
         <button
           className={`tab-btn ${activeTab === "actives" ? "tab-active" : ""}`}
@@ -630,24 +720,28 @@ function Formations() {
               />
             </div>
             <div className="toolbar-right">
-              <button className="btn btn-cat" onClick={() => navigate("/categories")}>
-                <i className="fa-solid fa-tags"></i> Catégories
-              </button>
-              <button
-                className="btn btn-add"
-                onClick={() => {
-                  setFormAjout(EMPTY_FORM);
-                  setErreursAjout({});
-                  setErrServeurAjout("");
-                  setModalAjout(true);
-                }}
-              >
-                <i className="fa-solid fa-plus"></i> Nouvelle Formation
-              </button>
+              {isSuperAdmin && (
+                <button className="btn btn-cat" onClick={() => navigate("/categories")}>
+                  <i className="fa-solid fa-tags"></i> Catégories
+                </button>
+              )}
+              {isSuperAdmin && (
+                <button
+                  className="btn btn-add"
+                  onClick={() => {
+                    setFormAjout(EMPTY_FORM);
+                    setErreursAjout({});
+                    setErrServeurAjout("");
+                    setModalAjout(true);
+                  }}
+                >
+                  <i className="fa-solid fa-plus"></i> Nouvelle Formation
+                </button>
+              )}
             </div>
           </div>
 
-          {selectedActives.length > 0 && (
+          {isSuperAdmin && selectedActives.length > 0 && (
             <div className="bulk-action-bar bulk-bar-archive">
               <div className="bulk-action-info">
                 <div className="bulk-count-badge">
@@ -675,14 +769,16 @@ function Formations() {
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th style={{ width: "48px", textAlign: "center", paddingLeft: "16px" }}>
-                      <label className="cb-wrap">
-                        <input type="checkbox" className="cb-input" checked={allChecked}
-                          ref={el => { if (el) el.indeterminate = someChecked; }}
-                          onChange={toggleSelectAll} />
-                        <span className="cb-box"></span>
-                      </label>
-                    </th>
+                    {isSuperAdmin && (
+                      <th style={{ width: "48px", textAlign: "center", paddingLeft: "16px" }}>
+                        <label className="cb-wrap">
+                          <input type="checkbox" className="cb-input" checked={allChecked}
+                            ref={el => { if (el) el.indeterminate = someChecked; }}
+                            onChange={toggleSelectAll} />
+                          <span className="cb-box"></span>
+                        </label>
+                      </th>
+                    )}
                     <th>#</th>
                     <th>Intitulé</th>
                     <th>Catégorie</th>
@@ -694,14 +790,13 @@ function Formations() {
                 <tbody>
                   {paginatedActives.length === 0 ? (
                     <tr className="empty-row">
-                      <td colSpan="7" className="empty-cell">
+                      <td colSpan={isSuperAdmin ? "7" : "6"} className="empty-cell">
                         <i className="fa-solid fa-inbox"></i>
                         <p>Aucune formation trouvée</p>
                       </td>
                     </tr>
                   ) : (
                     paginatedActives.map((f, index) => {
-                      // Déterminer si le toggle doit être désactivé
                       const isToggleDisabled = f.status === "active" && !canDesactiverMap[f.id];
                       const toggleTitle = isToggleDisabled 
                         ? "Impossible de désactiver : cette formation a des sessions en cours ou planifiées" 
@@ -709,12 +804,14 @@ function Formations() {
                       
                       return (
                         <tr key={f.id} className={f.status === "desactivee" ? "row-desactive" : ""}>
-                          <td style={{ textAlign: "center", paddingLeft: "16px" }}>
-                            <label className="cb-wrap">
-                              <input type="checkbox" className="cb-input" checked={selectedActives.includes(f.id)} onChange={() => toggleSelectFormation(f.id)} />
-                              <span className="cb-box"></span>
-                            </label>
-                          </td>
+                          {isSuperAdmin && (
+                            <td style={{ textAlign: "center", paddingLeft: "16px" }}>
+                              <label className="cb-wrap">
+                                <input type="checkbox" className="cb-input" checked={selectedActives.includes(f.id)} onChange={() => toggleSelectFormation(f.id)} />
+                                <span className="cb-box"></span>
+                              </label>
+                            </td>
+                          )}
                           <td className="td-num">{startIndex + index + 1}</td>
                           <td className="td-title">{f.intitule}</td>
                           <td><span className="cat-tag">{f.categorie_nom}</span></td>
@@ -722,18 +819,24 @@ function Formations() {
                           <td className="td-status">
                             <div className="status-container">
                               {getStatusBadge(f.status)}
-                              <ToggleSwitch
-                                checked={f.status === "active"}
-                                onChange={() => handleToggleStatus(f)}
-                                disabled={togglingId === f.id || isToggleDisabled}
-                                title={toggleTitle}
-                              />
+                              {isSuperAdmin && (
+                                <ToggleSwitch
+                                  checked={f.status === "active"}
+                                  onChange={() => handleToggleStatus(f)}
+                                  disabled={togglingId === f.id || isToggleDisabled}
+                                  title={toggleTitle}
+                                />
+                              )}
                             </div>
                           </td>
                           <td className="td-actions">
                             <button className="act-btn act-detail" title="Détail" onClick={() => setModalDetail(f)}><i className="fa-solid fa-eye"></i></button>
-                            <button className="act-btn act-modif" title="Modifier" onClick={() => openModif(f)}><i className="fa-solid fa-pen"></i></button>
-                            <button className="act-btn act-suppr" title="Supprimer" onClick={() => { setErrServeurSuppression(null); setModalSuppr(f); }}><i className="fa-solid fa-trash"></i></button>
+                            {isSuperAdmin && (
+                              <>
+                                <button className="act-btn act-modif" title="Modifier" onClick={() => openModif(f)}><i className="fa-solid fa-pen"></i></button>
+                                <button className="act-btn act-suppr" title="Supprimer" onClick={() => { setErrServeurSuppression(null); setModalSuppr(f); }}><i className="fa-solid fa-trash"></i></button>
+                              </>
+                            )}
                           </td>
                         </tr>
                       );
@@ -784,7 +887,7 @@ function Formations() {
             </div>
           </div>
 
-          {selectedArchivees.length > 0 && (
+          {isSuperAdmin && selectedArchivees.length > 0 && (
             <div className="bulk-action-bar bulk-bar-reactiver">
               <div className="bulk-action-info">
                 <div className="bulk-count-badge bulk-count-green">
@@ -812,14 +915,16 @@ function Formations() {
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th style={{ width: "48px", textAlign: "center", paddingLeft: "16px" }}>
-                      <label className="cb-wrap">
-                        <input type="checkbox" className="cb-input cb-input-arch" checked={allArchiveesChecked}
-                          ref={el => { if (el) el.indeterminate = someArchiveesChecked; }}
-                          onChange={toggleSelectAllArchivees} />
-                        <span className="cb-box cb-box-arch"></span>
-                      </label>
-                    </th>
+                    {isSuperAdmin && (
+                      <th style={{ width: "48px", textAlign: "center", paddingLeft: "16px" }}>
+                        <label className="cb-wrap">
+                          <input type="checkbox" className="cb-input cb-input-arch" checked={allArchiveesChecked}
+                            ref={el => { if (el) el.indeterminate = someArchiveesChecked; }}
+                            onChange={toggleSelectAllArchivees} />
+                          <span className="cb-box cb-box-arch"></span>
+                        </label>
+                      </th>
+                    )}
                     <th>#</th>
                     <th>Intitulé</th>
                     <th>Catégorie</th>
@@ -831,7 +936,7 @@ function Formations() {
                 <tbody>
                   {paginatedArchivees.length === 0 ? (
                     <tr className="empty-row">
-                      <td colSpan="7" className="empty-cell">
+                      <td colSpan={isSuperAdmin ? "7" : "6"} className="empty-cell">
                         <i className="fa-solid fa-box-archive"></i>
                         <p>Aucune formation archivée</p>
                       </td>
@@ -839,12 +944,14 @@ function Formations() {
                   ) : (
                     paginatedArchivees.map((f, index) => (
                       <tr key={f.id}>
-                        <td style={{ textAlign: "center", paddingLeft: "16px" }}>
-                          <label className="cb-wrap">
-                            <input type="checkbox" className="cb-input" checked={selectedArchivees.includes(f.id)} onChange={() => toggleSelectArchivee(f.id)} />
-                            <span className="cb-box cb-box-arch"></span>
-                          </label>
-                        </td>
+                        {isSuperAdmin && (
+                          <td style={{ textAlign: "center", paddingLeft: "16px" }}>
+                            <label className="cb-wrap">
+                              <input type="checkbox" className="cb-input" checked={selectedArchivees.includes(f.id)} onChange={() => toggleSelectArchivee(f.id)} />
+                              <span className="cb-box cb-box-arch"></span>
+                            </label>
+                          </td>
+                        )}
                         <td className="td-num">{startIndexArch + index + 1}</td>
                         <td className="td-title" style={{ opacity: 0.72 }}>{f.intitule}</td>
                         <td><span className="cat-tag">{f.categorie_nom}</span></td>
@@ -852,8 +959,12 @@ function Formations() {
                         <td>{getStatusBadge(f.status)}</td>
                         <td className="td-actions">
                           <button className="act-btn act-detail" title="Détail" onClick={() => setModalDetail(f)}><i className="fa-solid fa-eye"></i></button>
-                          <button className="act-btn act-modif" title="Modifier" onClick={() => openModif(f)}><i className="fa-solid fa-pen"></i></button>
-                          <button className="act-btn act-suppr" title="Supprimer définitivement" onClick={() => { setErrServeurSuppression(null); setModalSuppr(f); }}><i className="fa-solid fa-trash"></i></button>
+                          {isSuperAdmin && (
+                            <>
+                              <button className="act-btn act-modif" title="Modifier" onClick={() => openModif(f)}><i className="fa-solid fa-pen"></i></button>
+                              <button className="act-btn act-suppr" title="Supprimer définitivement" onClick={() => { setErrServeurSuppression(null); setModalSuppr(f); }}><i className="fa-solid fa-trash"></i></button>
+                            </>
+                          )}
                         </td>
                       </tr>
                     ))
@@ -877,7 +988,71 @@ function Formations() {
         </>
       )}
 
-      {/* MODALE DÉTAIL FORMATION AVEC FILTRES */}
+      {/* ── MODALE ARCHIVAGE BLOQUÉ (comme dans Formateurs) ── */}
+      {archiveBlocked && (
+        <div className="modal-overlay show" onClick={() => setArchiveBlocked(null)}>
+          <div className="modal modal-suppr" onClick={(e) => e.stopPropagation()}>
+            <div className="suppr-body">
+              <div className="suppr-blocked-icon-wrap">
+                <i className="fa-solid fa-ban"></i>
+              </div>
+              <p className="suppr-blocked-title">Archivage impossible</p>
+
+              <div className="suppr-blocked-notice" style={{ marginBottom: "1rem" }}>
+                <i className="fa-solid fa-circle-info"></i>
+                <span>
+                  {archiveBlocked.bloques.length === 1
+                    ? "Cette formation possède des sessions"
+                    : `${archiveBlocked.bloques.length} formations possèdent des sessions`}{" "}
+                  <strong>en cours</strong> ou <strong>planifiées</strong>.
+                  Veuillez terminer ou retirer ces sessions avant d'archiver.
+                </span>
+              </div>
+
+              {archiveBlocked.bloques.map((f) => (
+                <div className="suppr-card" key={f.id} style={{ marginBottom: "0.5rem" }}>
+                  <div className="suppr-card-avatar suppr-card-avatar-blocked">
+                    {f.intitule.slice(0, 2).toUpperCase()}
+                  </div>
+                  <div className="suppr-card-info">
+                    <span className="suppr-card-name">{f.intitule}</span>
+                    <span className="suppr-card-email" style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
+                      {f.nb_en_cours > 0 && (
+                        <span style={{ color: "#e67e22", fontWeight: 600 }}>
+                          <i className="fa-solid fa-circle-play" style={{ marginRight: "4px" }}></i>
+                          {f.nb_en_cours} en cours
+                        </span>
+                      )}
+                      {f.nb_planifiees > 0 && (
+                        <span style={{ color: "#3498db", fontWeight: 600 }}>
+                          <i className="fa-solid fa-calendar-check" style={{ marginRight: "4px" }}></i>
+                          {f.nb_planifiees} planifiée{f.nb_planifiees > 1 ? "s" : ""}
+                        </span>
+                      )}
+                      {f.nb_reportees > 0 && (
+                        <span style={{ color: "#dc2626", fontWeight: 600 }}>
+                          <i className="fa-solid fa-clock-rotate-left" style={{ marginRight: "4px" }}></i>
+                          {f.nb_reportees} reportée{f.nb_reportees > 1 ? "s" : ""}
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="suppr-footer">
+              <button
+                className="btn-suppr-cancel btn-suppr-cancel-full"
+                onClick={() => setArchiveBlocked(null)}
+              >
+                <i className="fa-solid fa-xmark"></i> Fermer
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODALE DÉTAIL FORMATION AVEC FILTRES - accessible à tous */}
       {modalDetail && (
         <div className="modal-overlay show" onClick={e => handleOverlay(e, () => setModalDetail(null))}>
           <div className="modal modal-wide modal-detail-formation">
@@ -1015,7 +1190,7 @@ function Formations() {
                                     )}
                                   </td>
                                   <td className="session-statut-cell">
-                                    <span className={`session-statut-badge ${session.statut_session}`}>
+                                    <span className={`session-statut-badge ${normalizeStatut(session.statut_session)}`}>
                                       <span className="status-dot"></span>
                                       {session.statut_display}
                                     </span>
@@ -1054,7 +1229,7 @@ function Formations() {
         </div>
       )}
 
-      {/* MODALE DÉTAIL SESSION */}
+      {/* MODALE DÉTAIL SESSION - accessible à tous */}
       {modalSessionDetail && (
         <div className="modal-overlay show" onClick={e => handleOverlay(e, () => setModalSessionDetail(null))}>
           <div className="modal modal-session-detail">
@@ -1188,8 +1363,8 @@ function Formations() {
         </div>
       )}
 
-      {/* Modale Ajout */}
-      {modalAjout && (
+      {/* Modale Ajout - accessible uniquement au Super Admin */}
+      {isSuperAdmin && modalAjout && (
         <div className="modal-overlay show" onClick={e => handleOverlay(e, () => { if (!submitLoading) setModalAjout(false); })}>
           <div className="modal">
             <div className="modal-header"><h2><i className="fa-solid fa-plus"></i> Nouvelle Formation</h2><button className="modal-close" onClick={() => setModalAjout(false)}><i className="fa-solid fa-xmark"></i></button></div>
@@ -1220,8 +1395,8 @@ function Formations() {
         </div>
       )}
 
-      {/* Modale Modification */}
-      {modalModif && (
+      {/* Modale Modification - accessible uniquement au Super Admin */}
+      {isSuperAdmin && modalModif && (
         <div className="modal-overlay show" onClick={e => handleOverlay(e, () => { if (!submitLoading) setModalModif(null); })}>
           <div className="modal">
             <div className="modal-header modif-header"><h2><i className="fa-solid fa-pen"></i> Modifier la Formation</h2><button className="modal-close" onClick={() => setModalModif(null)}><i className="fa-solid fa-xmark"></i></button></div>
@@ -1252,11 +1427,10 @@ function Formations() {
         </div>
       )}
 
-      {/* Modale Suppression */}
-      {modalSuppr && (
+      {/* Modale Suppression - accessible uniquement au Super Admin */}
+      {isSuperAdmin && modalSuppr && (
         <div className="modal-overlay show" onClick={e => handleOverlay(e, () => { if (!submitLoading) { setModalSuppr(null); setErrServeurSuppression(null); } })}>
           <div className="modal modal-suppr">
-            {/* Icône corbeille */}
             <div className="modal-suppr-icon-wrap">
               <div className="modal-suppr-icon-circle">
                 <i className="fa-solid fa-trash-can"></i>
@@ -1268,7 +1442,6 @@ function Formations() {
                 {errServeurSuppression?.type === 'has_sessions' ? "Impossible de supprimer" : "Supprimer la formation"}
               </h2>
 
-              {/* Carte formation */}
               <div className="modal-suppr-card">
                 <div className="modal-suppr-avatar">
                   {modalSuppr.intitule?.slice(0, 2).toUpperCase() || "F"}
@@ -1279,12 +1452,13 @@ function Formations() {
                 </div>
               </div>
 
-              {/* Message d'alerte */}
               {errServeurSuppression?.type === 'has_sessions' ? (
                 <div className="modal-suppr-warning modal-suppr-warning--error">
                   <i className="fa-solid fa-circle-exclamation"></i>
                   <span>
-                    Cette formation possède <strong>{errServeurSuppression.sessionsCount} session(s)</strong> associée(s). Veuillez d'abord supprimer ces sessions avant de supprimer la formation.
+                    Cette formation possède <strong>{errServeurSuppression.sessionsCount} session(s) non terminée(s)</strong> 
+                    (en cours, planifiée(s) ou reportée(s)). 
+                    Veuillez d'abord supprimer ces sessions avant de supprimer la formation.
                   </span>
                 </div>
               ) : (

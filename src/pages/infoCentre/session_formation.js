@@ -2,12 +2,17 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import Layout from "../../components/Layout";
+import authService from "../../services/auth/authService";
 import {
   getSessions,
   getSessionsTerminees,
   ajouterSession,
   modifierSession,
   supprimerSession,
+  reporterSession,
+  reprogrammerSession,
+  getNouvellesSessions,
+  markSessionsAsRead,
 } from "../../services/infoCentre/session_formation_service";
 import { getFormateurs } from "../../services/infoCentre/Formateurservice";
 import api from "../../services/api";
@@ -30,11 +35,9 @@ const EMPTY_FORM = {
   tranche: "",
 };
 
-/* ── Helper: format date ── */
 const fmtDate = (d) =>
   d ? new Date(d).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" }) : "—";
 
-/* ── Helper: obtenir la date minimale (aujourd'hui) au format YYYY-MM-DD ── */
 const getTodayDate = () => {
   const today = new Date();
   const year = today.getFullYear();
@@ -43,7 +46,6 @@ const getTodayDate = () => {
   return `${year}-${month}-${day}`;
 };
 
-/* ── Fonction pour récupérer les formations (uniquement les actives) ── */
 const getFormations = async () => {
   try {
     const response = await api.get('formations/');
@@ -55,7 +57,6 @@ const getFormations = async () => {
     else if (d?.data && Array.isArray(d.data)) formationsList = d.data;
     else formationsList = [];
     
-    // ⚠️ FILTRE IMPORTANT : Ne garder que les formations avec status = 'active'
     return formationsList.filter(formation => formation.status === 'active');
   } catch (error) {
     console.error("Erreur chargement formations:", error.response?.status, error.message);
@@ -63,7 +64,6 @@ const getFormations = async () => {
   }
 };
 
-/* ── Niveau badge - MODIFIÉ : affiche "-" au lieu de "Non défini" ── */
 function NiveauBadge({ niveau }) {
   const map = { debutant: "bdg-deb", intermediaire: "bdg-int", avance: "bdg-adv" };
   
@@ -74,7 +74,6 @@ function NiveauBadge({ niveau }) {
   return <span className={`badge ${map[niveau] || ""}`}>{NIVEAU_LABELS[niveau] || niveau}</span>;
 }
 
-/* ── Mode badge ── */
 function ModeBadge({ mode }) {
   const map = { presentiel: "mode-presentiel", ligne: "mode-ligne", hybride: "mode-hybride" };
   const icons = { presentiel: "fa-chalkboard-teacher", ligne: "fa-wifi", hybride: "fa-code-branch" };
@@ -86,23 +85,25 @@ function ModeBadge({ mode }) {
   );
 }
 
-/* ── Statut badge avec couleurs ── */
 function StatutBadge({ statut }) {
   const icons = { 
     planifiee: "fa-calendar-day", 
     en_cours: "fa-play-circle", 
-    terminee: "fa-check-circle" 
+    terminee: "fa-check-circle",
+    reportee: "fa-clock" 
   };
   const labels = { 
     planifiee: "Planifiée", 
     en_cours: "En cours", 
-    terminee: "Terminée" 
+    terminee: "Terminée",
+    reportee: "Reportée" 
   };
   
   let statusClass = "status-badge";
   if (statut === 'planifiee') statusClass += " status-planifiee";
   else if (statut === 'en_cours') statusClass += " status-en-cours";
   else if (statut === 'terminee') statusClass += " status-terminee";
+  else if (statut === 'reportee') statusClass += " status-reportee";
   
   return (
     <span className={statusClass}>
@@ -112,7 +113,563 @@ function StatutBadge({ statut }) {
   );
 }
 
-/* ── Filter Dropdown (Formation / Niveau) ── */
+/* ══════════════════════════════════════════════════════════
+   SECTION ÉTUDIANTS dans le modal détail session
+══════════════════════════════════════════════════════════ */
+function SessionEtudiantsSection({ sessionId, onViewDetail }) {
+  const [etudiants, setEtudiants] = useState([]);
+  const [loadingEtudiants, setLoadingEtudiants] = useState(true);
+  const [searchEtu, setSearchEtu] = useState("");
+
+  useEffect(() => {
+    if (!sessionId) return;
+    setLoadingEtudiants(true);
+    api.get(`sessions/${sessionId}/etudiants/`)
+      .then((res) => setEtudiants(Array.isArray(res.data) ? res.data : []))
+      .catch((err) => {
+        console.error("Erreur chargement étudiants session:", err);
+        setEtudiants([]);
+      })
+      .finally(() => setLoadingEtudiants(false));
+  }, [sessionId]);
+
+  const filtered = etudiants.filter((e) => {
+    const q = searchEtu.toLowerCase();
+    return (
+      e.nom?.toLowerCase().includes(q) ||
+      e.prenom?.toLowerCase().includes(q) ||
+      e.email?.toLowerCase().includes(q) ||
+      e.telephone?.toLowerCase().includes(q)
+    );
+  });
+
+  const getInitiales = (nom, prenom) => {
+    const n = (prenom?.[0] || "").toUpperCase();
+    const p = (nom?.[0] || "").toUpperCase();
+    return n + p || "?";
+  };
+
+  const avatarColors = [
+    { bg: "#E8F0FE", color: "#336699" },
+    { bg: "#E6F7F7", color: "#00A8A8" },
+    { bg: "#FFF3E0", color: "#E67E22" },
+    { bg: "#F3E5F5", color: "#8E44AD" },
+    { bg: "#E8F5E9", color: "#27AE60" },
+    { bg: "#FCE4EC", color: "#C0392B" },
+  ];
+  const getAvatarColor = (id) => avatarColors[id % avatarColors.length];
+
+  return (
+    <div className="detail-sec session-etudiants-section">
+      <div className="detail-sec-title session-etudiants-title">
+        <div className="session-etudiants-title-left">
+          <i className="fa-solid fa-user-graduate"></i>
+          Étudiants inscrits
+          {!loadingEtudiants && (
+            <span className="etudiants-count-badge">{etudiants.length}</span>
+          )}
+        </div>
+      </div>
+
+      {!loadingEtudiants && etudiants.length > 0 && (
+        <div className="etudiants-search-bar">
+          <i className="fa-solid fa-magnifying-glass"></i>
+          <input
+            type="text"
+            placeholder="Rechercher par nom, prénom, email, téléphone..."
+            value={searchEtu}
+            onChange={(e) => setSearchEtu(e.target.value)}
+          />
+          {searchEtu && (
+            <button
+              className="etudiants-search-clear"
+              onClick={() => setSearchEtu("")}
+              type="button"
+            >
+              <i className="fa-solid fa-xmark"></i>
+            </button>
+          )}
+        </div>
+      )}
+
+      {loadingEtudiants ? (
+        <div className="etudiants-loading">
+          <i className="fa-solid fa-spinner fa-spin"></i>
+          <span>Chargement des étudiants...</span>
+        </div>
+      ) : etudiants.length === 0 ? (
+        <div className="etudiants-empty">
+          <div className="etudiants-empty-icon">
+            <i className="fa-solid fa-user-slash"></i>
+          </div>
+          <p>Aucun étudiant inscrit à cette session</p>
+        </div>
+      ) : filtered.length === 0 ? (
+        <div className="etudiants-empty">
+          <div className="etudiants-empty-icon">
+            <i className="fa-solid fa-search"></i>
+          </div>
+          <p>Aucun résultat pour « {searchEtu} »</p>
+        </div>
+      ) : (
+        <div className="etudiants-scroll-list">
+          {filtered.map((e) => {
+            const colors = getAvatarColor(e.id);
+            return (
+              <div key={e.id} className="etudiant-list-item">
+                <div
+                  className="etudiant-avatar"
+                  style={{ background: colors.bg, color: colors.color }}
+                >
+                  {getInitiales(e.nom, e.prenom)}
+                </div>
+
+                <div className="etudiant-info">
+                  <span className="etudiant-nom">
+                    {e.prenom} {e.nom}
+                  </span>
+                  <div className="etudiant-contacts">
+                    {e.email && (
+                      <span className="etudiant-contact-item">
+                        <i className="fa-solid fa-envelope"></i>
+                        {e.email}
+                      </span>
+                    )}
+                    {e.telephone && (
+                      <span className="etudiant-contact-item">
+                        <i className="fa-solid fa-phone"></i>
+                        {e.telephone}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <button
+                  className="etudiant-detail-btn"
+                  title="Voir le détail de l'étudiant"
+                  onClick={() => onViewDetail(e.id)}
+                  type="button"
+                >
+                  <i className="fa-solid fa-eye"></i>
+                  <span>Détails</span>
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ══════════════════════════════════════════════════════════
+   MODAL DÉTAIL ÉTUDIANT (DESIGN MODERNE - SANS NOTES)
+══════════════════════════════════════════════════════════ */
+function EtudiantDetailModal({ etudiantId, visible, onClose }) {
+  const [etudiant, setEtudiant] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    if (!visible || !etudiantId) return;
+    
+    const fetchEtudiantDetail = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const response = await api.get(`etudiants/${etudiantId}/`);
+        setEtudiant(response.data);
+      } catch (err) {
+        console.error("Erreur chargement détail étudiant:", err);
+        setError("Impossible de charger les détails de l'étudiant");
+      } finally {
+        setLoading(false);
+      }
+    };
+    
+    fetchEtudiantDetail();
+  }, [etudiantId, visible]);
+
+  if (!visible) return null;
+
+  const formatDate = (date) => {
+    if (!date) return "—";
+    return new Date(date).toLocaleDateString("fr-FR", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric"
+    });
+  };
+
+  const getStatutClass = (statut) => {
+    switch(statut) {
+      case 'actif': return 'status-active';
+      case 'inactif': return 'status-inactive';
+      case 'suspendu': return 'status-suspended';
+      default: return 'status-default';
+    }
+  };
+
+  const getStatutLabel = (statut) => {
+    switch(statut) {
+      case 'actif': return 'Actif';
+      case 'inactif': return 'Inactif';
+      case 'suspendu': return 'Suspendu';
+      default: return statut || '—';
+    }
+  };
+
+  const getGenreLabel = (genre) => {
+    const genres = { H: "Homme", F: "Femme", autre: "Autre" };
+    return genres[genre] || genre || "—";
+  };
+
+  const formationColors = [
+    "#E8F0FE", "#E6F7F7", "#FFF3E0", "#F3E5F5", "#E8F5E9", "#FCE4EC", "#FFE0E0", "#E0F7FA"
+  ];
+
+  return (
+    <div className="modal-overlay show" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="modal modal-etudiant-modern">
+        <div className="modal-header modern-header">
+          <button className="modal-close modern-close" onClick={onClose}>
+            <i className="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+
+        {/* EN-TÊTE PROFIL - FIXE (hors zone scrollable) */}
+        {!loading && etudiant && (
+          <div className="profile-header">
+            <div className="profile-avatar">
+              <span className="avatar-initials">
+                {((etudiant.prenom?.[0] || '') + (etudiant.nom?.[0] || '')).toUpperCase() || '?'}
+              </span>
+            </div>
+            <div className="profile-info">
+              <h2 className="profile-name">
+                {etudiant.prenom} {etudiant.nom}
+              </h2>
+              <div className="profile-badges">
+                <span className={`profile-status ${getStatutClass(etudiant.statut)}`}>
+                  <span className="status-dot"></span>
+                  {getStatutLabel(etudiant.statut)}
+                </span>
+                {etudiant.mode_paiement && (
+                  <span className="profile-payment">
+                    <i className="fa-solid fa-credit-card"></i>
+                    {etudiant.mode_paiement}
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ZONE SCROLLABLE */}
+        <div className="modern-body">
+          {loading ? (
+            <div className="modern-loading">
+              <div className="modern-spinner"></div>
+              <p>Chargement des informations...</p>
+            </div>
+          ) : error ? (
+            <div className="modern-error">
+              <i className="fa-solid fa-circle-exclamation"></i>
+              <p>{error}</p>
+            </div>
+          ) : etudiant ? (
+            <>
+              {/* GRILLE INFORMATIONS PERSONNELLES */}
+              <div className="info-section">
+                <div className="section-header">
+                  <i className="fa-solid fa-user-circle"></i>
+                  <h3>Informations personnelles</h3>
+                </div>
+                <div className="info-grid-modern">
+                  <div className="info-card">
+                    <div className="info-icon"><i className="fa-solid fa-envelope"></i></div>
+                    <div className="info-content">
+                      <span className="info-label">Email</span>
+                      <span className="info-value">{etudiant.email || "—"}</span>
+                    </div>
+                  </div>
+                  <div className="info-card">
+                    <div className="info-icon"><i className="fa-solid fa-phone"></i></div>
+                    <div className="info-content">
+                      <span className="info-label">Téléphone</span>
+                      <span className="info-value">{etudiant.telephone || "—"}</span>
+                    </div>
+                  </div>
+                  <div className="info-card">
+                    <div className="info-icon"><i className="fa-solid fa-location-dot"></i></div>
+                    <div className="info-content">
+                      <span className="info-label">Ville / Pays</span>
+                      <span className="info-value">
+                        {etudiant.ville || "—"} {etudiant.pays ? `(${etudiant.pays})` : ""}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="info-card">
+                    <div className="info-icon"><i className="fa-solid fa-cake-candles"></i></div>
+                    <div className="info-content">
+                      <span className="info-label">Date de naissance</span>
+                      <span className="info-value">{formatDate(etudiant.date_naissance)}</span>
+                    </div>
+                  </div>
+                  <div className="info-card">
+                    <div className="info-icon"><i className="fa-solid fa-venus-mars"></i></div>
+                    <div className="info-content">
+                      <span className="info-label">Genre</span>
+                      <span className="info-value">{getGenreLabel(etudiant.genre)}</span>
+                    </div>
+                  </div>
+                  <div className="info-card">
+                    <div className="info-icon"><i className="fa-solid fa-graduation-cap"></i></div>
+                    <div className="info-content">
+                      <span className="info-label">Niveau d'études</span>
+                      <span className="info-value">{etudiant.niveau_etudes || "—"}</span>
+                    </div>
+                  </div>
+                  <div className="info-card">
+                    <div className="info-icon"><i className="fa-solid fa-graduation-cap"></i></div>
+                    <div className="info-content">
+                      <span className="info-label">Diplôme obtenu</span>
+                      <span className="info-value">{etudiant.diplome_obtenu || "—"}</span>
+                    </div>
+                  </div>
+                  <div className="info-card">
+                    <div className="info-icon"><i className="fa-solid fa-calendar-check"></i></div>
+                    <div className="info-content">
+                      <span className="info-label">Date d'inscription</span>
+                      <span className="info-value">{formatDate(etudiant.date_inscription)}</span>
+                    </div>
+                  </div>
+                  <div className="info-card">
+                    <div className="info-icon"><i className="fa-solid fa-user-tie"></i></div>
+                    <div className="info-content">
+                      <span className="info-label">Responsable</span>
+                      <span className="info-value">{etudiant.responsable_nom || "—"}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* FORMATIONS SUIVIES */}
+              {etudiant.formations_suivies_detail && etudiant.formations_suivies_detail.length > 0 && (
+                <div className="formations-section">
+                  <div className="section-header">
+                    <i className="fa-solid fa-book-open"></i>
+                    <h3>Formations suivies</h3>
+                    <span className="section-count">{etudiant.formations_suivies_detail.length}</span>
+                  </div>
+                  <div className="formations-list">
+                    {etudiant.formations_suivies_detail.map((f, idx) => {
+                      const colorIndex = idx % formationColors.length;
+                      return (
+                        <div key={idx} className="formation-card">
+                          <div className="formation-icon" style={{ backgroundColor: formationColors[colorIndex] }}>
+                            <i className="fa-solid fa-graduation-cap"></i>
+                          </div>
+                          <div className="formation-details">
+                            <div className="formation-title">{f.intitule}</div>
+                            <div className="formation-meta">
+                              <span className="meta-item">
+                                <i className="fa-solid fa-clock"></i>
+                                {f.duree} heures
+                              </span>
+                              {f.session_range && (
+                                <span className="meta-item">
+                                  <i className="fa-solid fa-calendar"></i>
+                                  {f.session_range}
+                                </span>
+                              )}
+                            </div>
+                            {f.attestation && (
+                              <div className="formation-attestation">
+                                <i className="fa-solid fa-certificate"></i>
+                                Attestation disponible
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* DOCUMENTS */}
+              {etudiant.documents && etudiant.documents.length > 0 && (
+                <div className="documents-section">
+                  <div className="section-header">
+                    <i className="fa-solid fa-file"></i>
+                    <h3>Documents</h3>
+                    <span className="section-count">{etudiant.documents.length}</span>
+                  </div>
+                  <div className="documents-list">
+                    {etudiant.documents.map((doc) => (
+                      <div key={doc.id} className="document-item">
+                        <div className="document-icon">
+                          <i className="fa-solid fa-file-pdf"></i>
+                        </div>
+                        <div className="document-info">
+                          <div className="document-name">{doc.type_display || doc.type_document}</div>
+                          <div className="document-date">
+                            {doc.date_upload && `Ajouté le ${formatDate(doc.date_upload)}`}
+                            {doc.commentaire && ` • ${doc.commentaire}`}
+                          </div>
+                        </div>
+                        {doc.fichier && (
+                          <a href={doc.fichier} target="_blank" rel="noopener noreferrer" className="document-link">
+                            <i className="fa-solid fa-download"></i>
+                            Télécharger
+                          </a>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* RELANCES */}
+              {etudiant.relances && etudiant.relances.length > 0 && (
+                <div className="relances-section">
+                  <div className="section-header">
+                    <i className="fa-solid fa-bell"></i>
+                    <h3>Historique des relances</h3>
+                    <span className="section-count">{etudiant.relances.length}</span>
+                  </div>
+                  <div className="relances-timeline">
+                    {etudiant.relances.slice(0, 5).map((relance) => (
+                      <div key={relance.id} className="timeline-item">
+                        <div className="timeline-dot"></div>
+                        <div className="timeline-content">
+                          <div className="timeline-header">
+                            <span className="timeline-date">
+                              {formatDate(relance.date_relance)}
+                            </span>
+                            {relance.formation_nom && (
+                              <span className="timeline-formation">
+                                <i className="fa-solid fa-book"></i>
+                                {relance.formation_nom}
+                              </span>
+                            )}
+                            {relance.statut_calcule && (
+                              <span className={`timeline-status ${relance.statut_calcule === "converti" ? "converted" : "pending"}`}>
+                                {relance.statut_calcule === "converti" ? "Converti" : "En attente"}
+                              </span>
+                            )}
+                          </div>
+                          {relance.commentaire && (
+                            <div className="timeline-comment">
+                              <i className="fa-solid fa-message"></i>
+                              {relance.commentaire}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                    {etudiant.relances.length > 5 && (
+                      <div className="timeline-more">
+                        +{etudiant.relances.length - 5} autres relances
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </>
+          ) : null}
+        </div>
+
+        <div className="modal-footer modern-footer">
+          <button className="btn-modern btn-modern-secondary" onClick={onClose}>
+            <i className="fa-solid fa-xmark"></i>
+            Fermer
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ReprogrammerModal({ session, onClose, onReprogrammer, loading }) {
+  const [dates, setDates] = useState({
+    date_debut: "",
+    date_fin: "",
+  });
+  const [error, setError] = useState("");
+
+  const handleSubmit = () => {
+    if (!dates.date_debut || !dates.date_fin) {
+      setError("Les deux dates sont obligatoires");
+      return;
+    }
+    if (dates.date_debut >= dates.date_fin) {
+      setError("La date de fin doit être postérieure à la date de début");
+      return;
+    }
+    onReprogrammer(dates);
+  };
+
+  return (
+    <div className="modal-overlay show" onClick={(e) => { if (e.target === e.currentTarget && !loading) onClose(); }}>
+      <div className="modal modal-reprogrammer">
+        <div className="modal-header">
+          <h2><i className="fa-solid fa-calendar-plus"></i> Reprogrammer la session</h2>
+          <button className="modal-close" onClick={onClose} disabled={loading}>
+            <i className="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+        <div className="modal-body">
+          <div className="reprogrammer-session-info">
+            <i className="fa-solid fa-book-open"></i>
+            <span>{session.intitule_session}</span>
+          </div>
+          
+          {error && (
+            <div className="error-server" style={{ marginBottom: "20px" }}>
+              <i className="fa-solid fa-circle-exclamation"></i> {error}
+            </div>
+          )}
+          
+          <div className="form-grid">
+            <div className="form-group">
+              <label>Nouvelle date de début <span className="req">*</span></label>
+              <input
+                type="date"
+                min={getTodayDate()}
+                value={dates.date_debut}
+                onChange={(e) => {
+                  setDates({ ...dates, date_debut: e.target.value });
+                  setError("");
+                }}
+              />
+            </div>
+            <div className="form-group">
+              <label>Nouvelle date de fin <span className="req">*</span></label>
+              <input
+                type="date"
+                min={dates.date_debut || getTodayDate()}
+                value={dates.date_fin}
+                onChange={(e) => {
+                  setDates({ ...dates, date_fin: e.target.value });
+                  setError("");
+                }}
+              />
+            </div>
+          </div>
+        </div>
+        <div className="modal-footer">
+          <button className="btn btn-cancel" onClick={onClose} disabled={loading}>Annuler</button>
+          <button className="btn btn-add" onClick={handleSubmit} disabled={loading}>
+            {loading ? <><i className="fa-solid fa-spinner fa-spin"></i> En cours...</> : <><i className="fa-solid fa-calendar-check"></i> Reprogrammer</>}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function FilterDropdown({ icon, placeholder, items, selectedValue, onSelect, getLabel }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -176,8 +733,7 @@ function FilterDropdown({ icon, placeholder, items, selectedValue, onSelect, get
   );
 }
 
-/* ── Formation Form Select (with search, scrollable) ── */
-function FormationFormSelect({ formations, value, onChange, hasError }) {
+function FormationFormSelect({ formations, value, onChange, hasError, disabled }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const ref = useRef(null);
@@ -198,14 +754,15 @@ function FormationFormSelect({ formations, value, onChange, hasError }) {
       <button
         type="button"
         className={`sf-select-btn ${hasError ? "error-border" : ""}`}
-        onClick={() => setOpen(!open)}
+        onClick={() => !disabled && setOpen(!open)}
+        disabled={disabled}
       >
         <span className={`sf-select-text ${!value ? "sf-select-placeholder" : ""}`}>
           {selected ? (selected.intitule || selected.intitule_formation || selected.nom) : "Sélectionner une formation"}
         </span>
-        <i className={`fa-solid fa-chevron-${open ? "up" : "down"} sf-select-chevron`}></i>
+        {!disabled && <i className={`fa-solid fa-chevron-${open ? "up" : "down"} sf-select-chevron`}></i>}
       </button>
-      {open && (
+      {!disabled && open && (
         <div className="sf-dropdown-panel">
           <div className="sf-dropdown-search">
             <i className="fa-solid fa-magnifying-glass"></i>
@@ -244,8 +801,7 @@ function FormationFormSelect({ formations, value, onChange, hasError }) {
   );
 }
 
-/* ── Formateurs Multiselect (scrollable, with search) avec spécialité ── */
-function FormateursMultiSelect({ formateurs, value, onChange }) {
+function FormateursMultiSelect({ formateurs, value, onChange, disabled }) {
   const [search, setSearch] = useState("");
   
   const filtered = (formateurs || []).filter((f) =>
@@ -253,6 +809,7 @@ function FormateursMultiSelect({ formateurs, value, onChange }) {
   );
 
   const toggle = (id) => {
+    if (disabled) return;
     const newValue = value.includes(id) ? value.filter((x) => x !== id) : [...value, id];
     onChange(newValue);
   };
@@ -276,8 +833,9 @@ function FormateursMultiSelect({ formateurs, value, onChange }) {
           placeholder="Rechercher un formateur (nom, prénom, spécialité)..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
+          disabled={disabled}
         />
-        {search && (
+        {search && !disabled && (
           <button type="button" className="fmt-search-clear" onClick={() => setSearch("")}>
             <i className="fa-solid fa-xmark"></i>
           </button>
@@ -296,7 +854,7 @@ function FormateursMultiSelect({ formateurs, value, onChange }) {
             return (
               <div
                 key={f.id}
-                className={`fmt-multiselect-item ${checked ? "checked" : ""}`}
+                className={`fmt-multiselect-item ${checked ? "checked" : ""} ${disabled ? "item-disabled" : ""}`}
                 onClick={() => toggle(f.id)}
               >
                 <span className={`fmt-checkbox ${checked ? "checked" : ""}`}>
@@ -325,6 +883,12 @@ function FormateursMultiSelect({ formateurs, value, onChange }) {
 function SessionFormation() {
   const navigate = useNavigate();
   const location = useLocation();
+  const isSuperAdmin = authService.isSuperAdmin();
+
+  // ── Notification nouvelles sessions (agent marketing uniquement) ──
+  const [newSessions, setNewSessions] = useState([]);
+  const [markingSessionRead, setMarkingSessionRead] = useState(false);
+
   const [activeTab, setActiveTab] = useState("actives");
   const [sessions, setSessions] = useState([]);
   const [sessionsTerminees, setSessionsTerminees] = useState([]);
@@ -341,7 +905,6 @@ function SessionFormation() {
   const [filterNiveau, setFilterNiveau] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   
-  // Filtre par ID de formation (depuis l'URL)
   const [filterFormationById, setFilterFormationById] = useState(null);
   const [filterFormationByName, setFilterFormationByName] = useState("");
 
@@ -351,15 +914,18 @@ function SessionFormation() {
   const [filterNiveauTerm, setFilterNiveauTerm] = useState("");
   const [currentPageTerm, setCurrentPageTerm] = useState(1);
 
-  // Sélections bulk
+  // Sélections bulk (uniquement pour Super Admin)
   const [selectedIds, setSelectedIds] = useState([]);
   const [bulkDeleting, setBulkDeleting] = useState(false);
 
   // Modales
   const [modalDetail, setModalDetail] = useState(null);
+  const [modalDetailEtudiant, setModalDetailEtudiant] = useState(null); // 👈 AJOUTÉ
   const [modalAjout, setModalAjout] = useState(false);
   const [modalModif, setModalModif] = useState(null);
   const [modalSuppr, setModalSuppr] = useState(null);
+  const [modalReprogrammer, setModalReprogrammer] = useState(null);
+  const [modalReportConfirm, setModalReportConfirm] = useState(null);
 
   const [formAjout, setFormAjout] = useState(EMPTY_FORM);
   const [formModif, setFormModif] = useState(EMPTY_FORM);
@@ -369,10 +935,99 @@ function SessionFormation() {
   const [errServeurModif, setErrServeurModif] = useState("");
   const [succesGlobal, setSuccesGlobal] = useState("");
   const [submitLoading, setSubmitLoading] = useState(false);
+  const [reportLoading, setReportLoading] = useState(null);
 
   const itemsPerPage = 7;
 
-  // Récupérer le paramètre formation_id de l'URL
+  // ============================================
+  // INITIALISATION - Charge TOUTES les données au chargement
+  // ============================================
+  useEffect(() => {
+    const initializeData = async () => {
+      setLoading(true);
+      try {
+        await Promise.all([
+          (async () => {
+            const sessionsData = await getSessions();
+            let normalized = sessionsData;
+            if (!Array.isArray(sessionsData)) {
+              if (sessionsData?.results && Array.isArray(sessionsData.results)) normalized = sessionsData.results;
+              else if (sessionsData?.data && Array.isArray(sessionsData.data)) normalized = sessionsData.data;
+              else normalized = [];
+            }
+            setSessions(normalized);
+          })(),
+          (async () => {
+            const termineesData = await getSessionsTerminees();
+            let normalized = termineesData;
+            if (!Array.isArray(termineesData)) {
+              if (termineesData?.results && Array.isArray(termineesData.results)) normalized = termineesData.results;
+              else if (termineesData?.data && Array.isArray(termineesData.data)) normalized = termineesData.data;
+              else normalized = [];
+            }
+            setSessionsTerminees(normalized);
+          })(),
+          (async () => {
+            const formationsData = await getFormations();
+            setFormations(Array.isArray(formationsData) ? formationsData : []);
+          })(),
+          (async () => {
+            const formateursData = await getFormateurs();
+            setFormateurs(Array.isArray(formateursData) ? formateursData : []);
+          })(),
+        ]);
+        setCurrentPage(1);
+        setCurrentPageTerm(1);
+      } catch (err) {
+        console.error("Erreur chargement initial:", err);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    initializeData();
+  }, []);
+
+  // Charger les nouvelles sessions au montage (agent marketing uniquement)
+  useEffect(() => {
+    if (isSuperAdmin) return;
+    const fetchNewSessions = async () => {
+      try {
+        const res = await getNouvellesSessions();
+        if (res.data.success) {
+          setNewSessions(res.data.sessions);
+        }
+      } catch (err) {
+        console.error("Erreur chargement nouvelles sessions:", err);
+      }
+    };
+    fetchNewSessions();
+  }, []);
+
+  // ============================================
+  // RAFRAÎCHISSEMENT QUAND ON CHANGE D'ONGLET
+  // ============================================
+  useEffect(() => {
+    if (activeTab === "terminees") {
+      const refreshTerminees = async () => {
+        const data = await getSessionsTerminees();
+        let normalized = data;
+        if (!Array.isArray(data)) {
+          if (data?.results && Array.isArray(data.results)) normalized = data.results;
+          else if (data?.data && Array.isArray(data.data)) normalized = data.data;
+          else normalized = [];
+        }
+        setSessionsTerminees(normalized);
+        setCurrentPageTerm(1);
+      };
+      refreshTerminees();
+    }
+    setSelectedIds([]);
+  }, [activeTab]);
+
+  // ============================================
+  // RÉCUPÉRATION DU FILTRE PAR FORMATION DEPUIS L'URL
+  // ============================================
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const formationId = params.get('formation_id');
@@ -390,9 +1045,7 @@ function SessionFormation() {
     setTimeout(() => {
       if (modalAjoutRef.current) {
         const modalBody = modalAjoutRef.current.querySelector('.modal-body');
-        if (modalBody) {
-          modalBody.scrollTop = 0;
-        }
+        if (modalBody) modalBody.scrollTop = 0;
       }
     }, 50);
   };
@@ -401,28 +1054,13 @@ function SessionFormation() {
     setTimeout(() => {
       if (modalModifRef.current) {
         const modalBody = modalModifRef.current.querySelector('.modal-body');
-        if (modalBody) {
-          modalBody.scrollTop = 0;
-        }
+        if (modalBody) modalBody.scrollTop = 0;
       }
     }, 50);
   };
 
-  /* ── Fetch ── */
-  useEffect(() => {
-    fetchAll();
-  }, []);
-
-  useEffect(() => {
-    if (activeTab === "terminees" && sessionsTerminees.length === 0) {
-      fetchTerminees();
-    }
-    setSelectedIds([]);
-  }, [activeTab]);
-
   const fetchAll = async () => {
     try {
-      setLoading(true);
       const [sessionsData, formationsData, formateursData] = await Promise.all([
         getSessions(),
         getFormations(),
@@ -431,13 +1069,9 @@ function SessionFormation() {
 
       let normalizedSessions = sessionsData;
       if (!Array.isArray(sessionsData)) {
-        if (sessionsData?.results && Array.isArray(sessionsData.results)) {
-          normalizedSessions = sessionsData.results;
-        } else if (sessionsData?.data && Array.isArray(sessionsData.data)) {
-          normalizedSessions = sessionsData.data;
-        } else {
-          normalizedSessions = [];
-        }
+        if (sessionsData?.results && Array.isArray(sessionsData.results)) normalizedSessions = sessionsData.results;
+        else if (sessionsData?.data && Array.isArray(sessionsData.data)) normalizedSessions = sessionsData.data;
+        else normalizedSessions = [];
       }
 
       setSessions(normalizedSessions);
@@ -447,8 +1081,6 @@ function SessionFormation() {
       setCurrentPage(1);
     } catch (err) {
       console.error("Erreur fetchAll:", err);
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -457,13 +1089,9 @@ function SessionFormation() {
       const data = await getSessionsTerminees();
       let normalizedData = data;
       if (!Array.isArray(data)) {
-        if (data?.results && Array.isArray(data.results)) {
-          normalizedData = data.results;
-        } else if (data?.data && Array.isArray(data.data)) {
-          normalizedData = data.data;
-        } else {
-          normalizedData = [];
-        }
+        if (data?.results && Array.isArray(data.results)) normalizedData = data.results;
+        else if (data?.data && Array.isArray(data.data)) normalizedData = data.data;
+        else normalizedData = [];
       }
       setSessionsTerminees(normalizedData);
       setCurrentPageTerm(1);
@@ -477,53 +1105,44 @@ function SessionFormation() {
     setTimeout(() => setSuccesGlobal(""), 4000);
   };
 
-  /* ── Filtres & Pagination (actives) ── */
-  const filteredActives = sessions.filter((s) => {
-    if (filterFormationById) {
-      if (s.formation !== filterFormationById) return false;
+  const handleMarkSessionAsRead = async () => {
+    setMarkingSessionRead(true);
+    try {
+      await markSessionsAsRead();
+      setNewSessions([]);
+    } catch (err) {
+      console.error("Erreur lors du marquage des sessions comme lu:", err);
+    } finally {
+      setMarkingSessionRead(false);
     }
-    
-    const q = search.toLowerCase();
-    const matchQ = s.intitule_session?.toLowerCase().includes(q) || s.formation_nom?.toLowerCase().includes(q);
-    const matchFormation = !filterFormation || s.formation_nom === filterFormation;
-    const matchNiveau = !filterNiveau || s.niveau === filterNiveau;
-    return matchQ && matchFormation && matchNiveau;
-  }).sort((a, b) => new Date(b.date_creation) - new Date(a.date_creation));
-
-  const totalPages = Math.max(1, Math.ceil(filteredActives.length / itemsPerPage));
-  const safePage = Math.min(currentPage, totalPages);
-  const startIdx = (safePage - 1) * itemsPerPage;
-  const paginated = filteredActives.slice(startIdx, startIdx + itemsPerPage);
-
-  /* ── Filtres & Pagination (terminées) ── */
-  const filteredTerminees = sessionsTerminees.filter((s) => {
-    const q = searchTerm.toLowerCase();
-    const matchQ = s.intitule_session?.toLowerCase().includes(q) || s.formation_nom?.toLowerCase().includes(q);
-    const matchFormation = !filterFormationTerm || s.formation_nom === filterFormationTerm;
-    const matchNiveau = !filterNiveauTerm || s.niveau === filterNiveauTerm;
-    return matchQ && matchFormation && matchNiveau;
-  }).sort((a, b) => new Date(b.date_creation) - new Date(a.date_creation));
-
-  const totalPagesTerm = Math.max(1, Math.ceil(filteredTerminees.length / itemsPerPage));
-  const safePageTerm = Math.min(currentPageTerm, totalPagesTerm);
-  const startIdxTerm = (safePageTerm - 1) * itemsPerPage;
-  const paginatedTerm = filteredTerminees.slice(startIdxTerm, startIdxTerm + itemsPerPage);
-
-  /* ── Sélections bulk ── */
-  const toggleSelect = (id) => setSelectedIds((p) => p.includes(id) ? p.filter((x) => x !== id) : [...p, id]);
-  const toggleSelectAll = () => {
-    setSelectedIds(selectedIds.length === paginated.length && paginated.length > 0 ? [] : paginated.map((s) => s.id));
-  };
-  const allChecked = paginated.length > 0 && selectedIds.length === paginated.length;
-  const someChecked = selectedIds.length > 0 && selectedIds.length < paginated.length;
-
-  const resetFilterById = () => {
-    setFilterFormationById(null);
-    setFilterFormationByName("");
-    navigate('/sessions-formation', { replace: true });
   };
 
-  /* ── Validation ── */
+  const handleReporter = (session) => {
+    if (!isSuperAdmin) return;
+    setModalReportConfirm(session);
+  };
+
+  const handleReprogrammer = async (session, dates) => {
+    if (!isSuperAdmin) return;
+    setSubmitLoading(true);
+    try {
+      await reprogrammerSession(session.id, dates);
+      await fetchAll();
+      await fetchTerminees();
+      setModalReprogrammer(null);
+      afficherSucces(`Session "${session.intitule_session}" a été reprogrammée`);
+    } catch (err) {
+      console.error("Erreur lors de la reprogrammation:", err);
+      if (err.response?.data?.error) {
+        alert(err.response.data.error);
+      } else {
+        alert("Erreur lors de la reprogrammation de la session");
+      }
+    } finally {
+      setSubmitLoading(false);
+    }
+  };
+
   const valider = (form) => {
     const errs = {};
     if (!form.intitule_session?.trim()) errs.intitule_session = "L'intitulé est requis";
@@ -540,8 +1159,8 @@ function SessionFormation() {
     return errs;
   };
 
-  /* ── Ajouter ── */
   const handleAjout = async () => {
+    if (!isSuperAdmin) return;
     const errs = valider(formAjout);
     if (Object.keys(errs).length > 0) { 
       setErreursAjout(errs);
@@ -561,6 +1180,7 @@ function SessionFormation() {
         niveau: formAjout.niveau === "" ? null : formAjout.niveau,
       });
       await fetchAll();
+      await fetchTerminees();
       setModalAjout(false);
       setFormAjout(EMPTY_FORM);
       afficherSucces("Session ajoutée avec succès !");
@@ -583,8 +1203,8 @@ function SessionFormation() {
     }
   };
 
-  /* ── Modifier ── */
   const handleModif = async () => {
+    if (!isSuperAdmin) return;
     if (!modalModif) return;
     const errs = valider(formModif);
     if (Object.keys(errs).length > 0) { 
@@ -605,7 +1225,7 @@ function SessionFormation() {
         niveau: formModif.niveau === "" ? null : formModif.niveau,
       });
       await fetchAll();
-      if (modalModif.statut_session === "terminee") await fetchTerminees();
+      await fetchTerminees();
       setModalModif(null);
       afficherSucces("Session modifiée avec succès !");
     } catch (err) {
@@ -627,14 +1247,14 @@ function SessionFormation() {
     }
   };
 
-  /* ── Supprimer ── */
   const handleSupprimer = async () => {
+    if (!isSuperAdmin) return;
     if (!modalSuppr) return;
     try {
       setSubmitLoading(true);
       await supprimerSession(modalSuppr.id);
       await fetchAll();
-      if (activeTab === "terminees") await fetchTerminees();
+      await fetchTerminees();
       setModalSuppr(null);
       afficherSucces("Session supprimée avec succès !");
     } catch {
@@ -644,8 +1264,8 @@ function SessionFormation() {
     }
   };
 
-  /* ── Open Modif ── */
   const openModif = (s) => {
+    if (!isSuperAdmin) return;
     setFormModif({
       intitule_session: s.intitule_session || "",
       formation: s.formation || "",
@@ -666,6 +1286,54 @@ function SessionFormation() {
   const formationNoms = [...new Set(sessions.map((s) => s.formation_nom).filter(Boolean))];
   const formationNomsTerminees = [...new Set(sessionsTerminees.map((s) => s.formation_nom).filter(Boolean))];
   const niveaux = ["debutant", "intermediaire", "avance"];
+
+  const filteredActives = sessions.filter((s) => {
+    if (filterFormationById) {
+      if (s.formation !== filterFormationById) return false;
+    }
+    
+    const q = search.toLowerCase();
+    const matchQ = s.intitule_session?.toLowerCase().includes(q) || s.formation_nom?.toLowerCase().includes(q);
+    const matchFormation = !filterFormation || s.formation_nom === filterFormation;
+    const matchNiveau = !filterNiveau || s.niveau === filterNiveau;
+    return matchQ && matchFormation && matchNiveau;
+  }).sort((a, b) => new Date(b.date_creation) - new Date(a.date_creation));
+
+  const totalPages = Math.max(1, Math.ceil(filteredActives.length / itemsPerPage));
+  const safePage = Math.min(currentPage, totalPages);
+  const startIdx = (safePage - 1) * itemsPerPage;
+  const paginated = filteredActives.slice(startIdx, startIdx + itemsPerPage);
+
+  const filteredTerminees = sessionsTerminees.filter((s) => {
+    const q = searchTerm.toLowerCase();
+    const matchQ = s.intitule_session?.toLowerCase().includes(q) || s.formation_nom?.toLowerCase().includes(q);
+    const matchFormation = !filterFormationTerm || s.formation_nom === filterFormationTerm;
+    const matchNiveau = !filterNiveauTerm || s.niveau === filterNiveauTerm;
+    return matchQ && matchFormation && matchNiveau;
+  }).sort((a, b) => new Date(b.date_creation) - new Date(a.date_creation));
+
+  const totalPagesTerm = Math.max(1, Math.ceil(filteredTerminees.length / itemsPerPage));
+  const safePageTerm = Math.min(currentPageTerm, totalPagesTerm);
+  const startIdxTerm = (safePageTerm - 1) * itemsPerPage;
+  const paginatedTerm = filteredTerminees.slice(startIdxTerm, startIdxTerm + itemsPerPage);
+
+  // Sélections bulk (uniquement pour Super Admin)
+  const toggleSelect = (id) => {
+    if (!isSuperAdmin) return;
+    setSelectedIds((p) => p.includes(id) ? p.filter((x) => x !== id) : [...p, id]);
+  };
+  const toggleSelectAll = () => {
+    if (!isSuperAdmin) return;
+    setSelectedIds(selectedIds.length === paginated.length && paginated.length > 0 ? [] : paginated.map((s) => s.id));
+  };
+  const allChecked = paginated.length > 0 && selectedIds.length === paginated.length;
+  const someChecked = selectedIds.length > 0 && selectedIds.length < paginated.length;
+
+  const resetFilterById = () => {
+    setFilterFormationById(null);
+    setFilterFormationByName("");
+    navigate('/sessions-formation', { replace: true });
+  };
 
   if (loading && !sessions.length) {
     return (
@@ -690,6 +1358,44 @@ function SessionFormation() {
       {succesGlobal && (
         <div className="success-message">
           <i className="fa-solid fa-check-circle"></i> {succesGlobal}
+        </div>
+      )}
+
+      {/* ── Bannière nouvelles sessions (Agent Marketing uniquement) ── */}
+      {!isSuperAdmin && newSessions.length > 0 && (
+        <div className="notification-banner">
+          <div className="notification-banner-content">
+            <i className="fa-solid fa-bell"></i>
+            <div className="notification-text">
+              <strong>
+                {newSessions.length === 1
+                  ? "Nouvelle session disponible :"
+                  : `${newSessions.length} nouvelles sessions disponibles :`}
+              </strong>
+              <ul>
+                {newSessions.map(s => (
+                  <li key={s.id}>
+                    {s.intitule_session}
+                    {s.formation_nom && (
+                      <span className="notification-date"> — {s.formation_nom}</span>
+                    )}
+                    <span className="notification-date">
+                      {" "}(créée le {new Date(s.date_creation).toLocaleDateString('fr-FR')})
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <button
+              className="notification-mark-read"
+              onClick={handleMarkSessionAsRead}
+              disabled={markingSessionRead}
+            >
+              {markingSessionRead
+                ? <i className="fa-solid fa-spinner fa-spin"></i>
+                : <><i className="fa-solid fa-check"></i> Marquer comme lu</>}
+            </button>
+          </div>
         </div>
       )}
 
@@ -782,21 +1488,23 @@ function SessionFormation() {
               />
             </div>
             <div className="toolbar-right">
-              <button
-                className="btn btn-add"
-                onClick={() => {
-                  setFormAjout(EMPTY_FORM);
-                  setErreursAjout({});
-                  setErrServeurAjout("");
-                  setModalAjout(true);
-                }}
-              >
-                <i className="fa-solid fa-plus"></i> Nouvelle Session
-              </button>
+              {isSuperAdmin && (
+                <button
+                  className="btn btn-add"
+                  onClick={() => {
+                    setFormAjout(EMPTY_FORM);
+                    setErreursAjout({});
+                    setErrServeurAjout("");
+                    setModalAjout(true);
+                  }}
+                >
+                  <i className="fa-solid fa-plus"></i> Nouvelle Session
+                </button>
+              )}
             </div>
           </div>
 
-          {selectedIds.length > 0 && (
+          {isSuperAdmin && selectedIds.length > 0 && (
             <div className="bulk-action-bar bulk-bar-archive">
               <div className="bulk-action-info">
                 <div className="bulk-count-badge">
@@ -814,6 +1522,7 @@ function SessionFormation() {
                     setBulkDeleting(true);
                     await Promise.all(selectedIds.map((id) => supprimerSession(id)));
                     await fetchAll();
+                    await fetchTerminees();
                     setSelectedIds([]);
                     afficherSucces(`${selectedIds.length} session(s) supprimée(s)`);
                     setBulkDeleting(false);
@@ -836,14 +1545,16 @@ function SessionFormation() {
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th style={{ width: "48px", textAlign: "center", paddingLeft: "16px" }}>
-                      <label className="cb-wrap">
-                        <input type="checkbox" className="cb-input" checked={allChecked}
-                          ref={(el) => { if (el) el.indeterminate = someChecked; }}
-                          onChange={toggleSelectAll} />
-                        <span className="cb-box"></span>
-                      </label>
-                    </th>
+                    {isSuperAdmin && (
+                      <th style={{ width: "48px", textAlign: "center", paddingLeft: "16px" }}>
+                        <label className="cb-wrap">
+                          <input type="checkbox" className="cb-input" checked={allChecked}
+                            ref={(el) => { if (el) el.indeterminate = someChecked; }}
+                            onChange={toggleSelectAll} />
+                          <span className="cb-box"></span>
+                        </label>
+                      </th>
+                    )}
                     <th>#</th>
                     <th>Intitulé</th>
                     <th>Formation</th>
@@ -857,62 +1568,99 @@ function SessionFormation() {
                 <tbody>
                   {paginated.length === 0 ? (
                     <tr className="empty-row">
-                      <td colSpan="9" className="empty-cell">
+                      <td colSpan={isSuperAdmin ? "9" : "8"} className="empty-cell">
                         <i className="fa-solid fa-inbox"></i>
                         <p>Aucune session trouvée</p>
-                      </td>
-                    </tr>
+                       </td>
+                     </tr>
                   ) : (
-                    paginated.map((s, idx) => (
-                      <tr key={s.id}>
-                        <td style={{ textAlign: "center", paddingLeft: "16px" }}>
-                          <label className="cb-wrap">
-                            <input type="checkbox" className="cb-input"
-                              checked={selectedIds.includes(s.id)}
-                              onChange={() => toggleSelect(s.id)} />
-                            <span className="cb-box"></span>
-                          </label>
-                        </td>
-                        <td className="td-num">{startIdx + idx + 1}</td>
-                        <td className="td-title">{s.intitule_session}</td>
-                        <td><span className="cat-tag">{s.formation_nom}</span></td>
-                        <td><NiveauBadge niveau={s.niveau} /></td>
-                        <td style={{ fontSize: "12px", color: "#475569", whiteSpace: "nowrap" }}>
-                          {fmtDate(s.date_debut)} → {fmtDate(s.date_fin)}
-                        </td>
-                        <td>
-                          {s.formateurs_detail && s.formateurs_detail.length > 0 ? (
-                            <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
-                              {s.formateurs_detail.slice(0, 2).map((f) => (
-                                <span key={f.id} style={{ fontSize: "12px", color: "#475569" }}>
-                                  <i className="fa-solid fa-user" style={{ color: "#33CCFF", marginRight: "4px", fontSize: "10px" }}></i>
-                                  {f.nom_complet || `${f.prenom || ''} ${f.nom || ''}`}
-                                </span>
-                              ))}
-                              {s.formateurs_detail.length > 2 && (
-                                <span style={{ fontSize: "11px", color: "#94a3b8" }}>
-                                  +{s.formateurs_detail.length - 2} autre(s)
-                                </span>
-                              )}
-                            </div>
-                          ) : (
-                            <span style={{ color: "#94a3b8", fontSize: "12px" }}>—</span>
+                    paginated.map((s, idx) => {
+                      const isReported = s.statut_session === 'reportee';
+                      return (
+                        <tr key={s.id} className={isReported ? "row-reported" : ""}>
+                          {isSuperAdmin && (
+                            <td style={{ textAlign: "center", paddingLeft: "16px" }}>
+                              <label className="cb-wrap">
+                                <input type="checkbox" className="cb-input"
+                                  checked={selectedIds.includes(s.id)}
+                                  onChange={() => toggleSelect(s.id)} />
+                                <span className="cb-box"></span>
+                              </label>
+                            </td>
                           )}
-                        </td>
-                        <td><StatutBadge statut={s.statut_session} /></td>
-                        <td className="td-actions">
-                          <button className="act-btn act-detail" title="Détail" onClick={() => setModalDetail(s)}>
-                            <i className="fa-solid fa-eye"></i>
-                          </button>
-                          <button className="act-btn act-modif" title="Modifier" onClick={() => openModif(s)}>
-                            <i className="fa-solid fa-pen"></i>
-                          </button>
-                          <button className="act-btn act-suppr" title="Supprimer" onClick={() => setModalSuppr(s)}>
-                            <i className="fa-solid fa-trash"></i>
-                          </button>
-                        </td>
-                      </tr>
-                    ))
+                          <td className="td-num">{startIdx + idx + 1}</td>
+                          <td className="td-title">{s.intitule_session}</td>
+                          <td><span className="cat-tag">{s.formation_nom}</span></td>
+                          <td><NiveauBadge niveau={s.niveau} /></td>
+                          <td style={{ fontSize: "12px", color: "#475569", whiteSpace: "nowrap" }}>
+                            {isReported ? (
+                              <span style={{ color: "#f59e0b", fontWeight: "500" }}>
+                                <i className="fa-solid fa-clock"></i> Date non définie
+                              </span>
+                            ) : (
+                              `${fmtDate(s.date_debut)} → ${fmtDate(s.date_fin)}`
+                            )}
+                          </td>
+                          <td>
+                            {s.formateurs_detail && s.formateurs_detail.length > 0 ? (
+                              <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
+                                {s.formateurs_detail.slice(0, 2).map((f) => (
+                                  <span key={f.id} style={{ fontSize: "12px", color: "#475569" }}>
+                                    <i className="fa-solid fa-user" style={{ color: "#33CCFF", marginRight: "4px", fontSize: "10px" }}></i>
+                                    {f.nom_complet || `${f.prenom || ''} ${f.nom || ''}`}
+                                  </span>
+                                ))}
+                                {s.formateurs_detail.length > 2 && (
+                                  <span style={{ fontSize: "11px", color: "#94a3b8" }}>
+                                    +{s.formateurs_detail.length - 2} autre(s)
+                                  </span>
+                                )}
+                              </div>
+                            ) : (
+                              <span style={{ color: "#94a3b8", fontSize: "12px" }}>—</span>
+                            )}
+                          </td>
+                          <td><StatutBadge statut={s.statut_session} /></td>
+                          <td className="td-actions">
+                            <button className="act-btn act-detail" title="Détail" onClick={() => setModalDetail(s)}>
+                              <i className="fa-solid fa-eye"></i>
+                            </button>
+                            {isSuperAdmin && (
+                              <>
+                                <button className="act-btn act-modif" title="Modifier" onClick={() => openModif(s)}>
+                                  <i className="fa-solid fa-pen"></i>
+                                </button>
+                                {s.statut_session !== 'reportee' && s.statut_session !== 'terminee' && (
+                                  <button 
+                                    className="act-btn act-report" 
+                                    title="Reporter" 
+                                    onClick={() => handleReporter(s)}
+                                    disabled={reportLoading === s.id}
+                                  >
+                                    {reportLoading === s.id ? 
+                                      <i className="fa-solid fa-spinner fa-spin"></i> : 
+                                      <i className="fa-solid fa-calendar-week"></i>
+                                    }
+                                  </button>
+                                )}
+                                {s.statut_session === 'reportee' && (
+                                  <button 
+                                    className="act-btn act-reprogram" 
+                                    title="Reprogrammer" 
+                                    onClick={() => setModalReprogrammer(s)}
+                                  >
+                                    <i className="fa-solid fa-calendar-plus"></i>
+                                  </button>
+                                )}
+                                <button className="act-btn act-suppr" title="Supprimer" onClick={() => setModalSuppr(s)}>
+                                  <i className="fa-solid fa-trash"></i>
+                                </button>
+                              </>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>
@@ -970,6 +1718,18 @@ function SessionFormation() {
                 onSelect={(v) => { setFilterNiveauTerm(v); setCurrentPageTerm(1); }}
                 getLabel={(v) => NIVEAU_LABELS[v] || v}
               />
+            </div>
+            <div className="toolbar-right">
+              <button 
+                className="btn btn-refresh" 
+                onClick={() => {
+                  fetchTerminees();
+                  afficherSucces("Liste des sessions terminées actualisée");
+                }}
+                style={{ background: "#f1f5f9", color: "#475569" }}
+              >
+                <i className="fa-solid fa-rotate-right"></i> Rafraîchir
+              </button>
             </div>
           </div>
 
@@ -1033,12 +1793,11 @@ function SessionFormation() {
                           <button className="act-btn act-detail" title="Détail" onClick={() => setModalDetail(s)}>
                             <i className="fa-solid fa-eye"></i>
                           </button>
-                          <button className="act-btn act-modif" title="Modifier" onClick={() => openModif(s)}>
-                            <i className="fa-solid fa-pen"></i>
-                          </button>
-                          <button className="act-btn act-suppr" title="Supprimer" onClick={() => setModalSuppr(s)}>
-                            <i className="fa-solid fa-trash"></i>
-                          </button>
+                          {isSuperAdmin && (
+                            <button className="act-btn act-suppr" title="Supprimer" onClick={() => setModalSuppr(s)}>
+                              <i className="fa-solid fa-trash"></i>
+                            </button>
+                          )}
                         </td>
                       </tr>
                     ))
@@ -1062,7 +1821,92 @@ function SessionFormation() {
         </>
       )}
 
-      {/* ═══════════════ MODAL DÉTAIL ═══════════════ */}
+      {/* MODAL DE CONFIRMATION REPORT (ORANGE PASTEL) - accessible uniquement au Super Admin */}
+      {isSuperAdmin && modalReportConfirm && (
+        <div className="modal-overlay show" onClick={(e) => { if (e.target === e.currentTarget && !reportLoading) setModalReportConfirm(null); }}>
+          <div className="modal modal-report-confirm">
+            <div className="modal-report-icon-wrap">
+              <div className="modal-report-icon-circle">
+                <i className="fa-solid fa-calendar-week"></i>
+              </div>
+            </div>
+            
+            <div className="modal-body" style={{ textAlign: "center", paddingTop: "0" }}>
+              <h2 className="modal-report-title">Reporter la session</h2>
+              
+              <div className="modal-report-card">
+                <div className="modal-report-avatar">
+                  {modalReportConfirm.intitule_session?.slice(0, 2).toUpperCase() || "SF"}
+                </div>
+                <div className="modal-report-card-info">
+                  <div className="modal-report-name">{modalReportConfirm.intitule_session}</div>
+                  <div className="modal-report-sub">
+                    #{String(modalReportConfirm.id).padStart(3, "0")}
+                  </div>
+                </div>
+              </div>
+              
+              <div className="modal-report-warning">
+                <i className="fa-solid fa-triangle-exclamation"></i>
+                <div className="modal-report-warning-text">
+                  <strong>Attention :</strong> Les dates seront effacées et la session passera en statut <strong>"Reportée"</strong>.
+                </div>
+              </div>
+              
+              <div className="modal-report-info">
+                <i className="fa-solid fa-clock"></i>
+                <span>Vous pourrez reprogrammer la session ultérieurement.</span>
+              </div>
+            </div>
+            
+            <div className="modal-footer modal-report-footer">
+              <button 
+                className="btn btn-cancel btn-report-annuler" 
+                onClick={() => setModalReportConfirm(null)} 
+                disabled={reportLoading}
+              >
+                <i className="fa-solid fa-xmark"></i> Annuler
+              </button>
+              <button 
+                className="btn btn-report-confirmer" 
+                onClick={async () => {
+                  setReportLoading(modalReportConfirm.id);
+                  try {
+                    await reporterSession(modalReportConfirm.id);
+                    await fetchAll();
+                    await fetchTerminees();
+                    afficherSucces(`Session "${modalReportConfirm.intitule_session}" a été reportée`);
+                    setModalReportConfirm(null);
+                  } catch (err) {
+                    console.error("Erreur lors du report:", err);
+                    alert("Erreur lors du report de la session");
+                  } finally {
+                    setReportLoading(null);
+                  }
+                }}
+                disabled={reportLoading === modalReportConfirm.id}
+              >
+                {reportLoading === modalReportConfirm.id ? 
+                  <><i className="fa-solid fa-spinner fa-spin"></i> Report en cours...</> : 
+                  <><i className="fa-solid fa-calendar-week"></i> Confirmer le report</>
+                }
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL REPROGRAMMER - accessible uniquement au Super Admin */}
+      {isSuperAdmin && modalReprogrammer && (
+        <ReprogrammerModal
+          session={modalReprogrammer}
+          onClose={() => setModalReprogrammer(null)}
+          onReprogrammer={(dates) => handleReprogrammer(modalReprogrammer, dates)}
+          loading={submitLoading}
+        />
+      )}
+
+      {/* MODAL DÉTAIL - accessible à tous */}
       {modalDetail && (
         <div className="modal-overlay show" onClick={(e) => handleOverlay(e, () => setModalDetail(null))}>
           <div className="modal modal-wide modal-detail">
@@ -1084,7 +1928,6 @@ function SessionFormation() {
             </div>
             
             <div className="modal-body">
-              {/* Formation info card */}
               <div className="formation-info-card">
                 <div className="formation-info-card-title">
                   <i className="fa-solid fa-book-open"></i> Formation associée
@@ -1104,9 +1947,7 @@ function SessionFormation() {
                     <div className="section-title">
                       <i className="fa-solid fa-align-left"></i> Description
                     </div>
-                    <div className="section-content">
-                      {modalDetail.formation_description}
-                    </div>
+                    <div className="section-content">{modalDetail.formation_description}</div>
                   </div>
                 )}
                 
@@ -1115,9 +1956,7 @@ function SessionFormation() {
                     <div className="section-title">
                       <i className="fa-solid fa-bullseye"></i> Objectifs pédagogiques
                     </div>
-                    <div className="section-content">
-                      {modalDetail.formation_objectifs}
-                    </div>
+                    <div className="section-content">{modalDetail.formation_objectifs}</div>
                   </div>
                 )}
                 
@@ -1126,14 +1965,11 @@ function SessionFormation() {
                     <div className="section-title">
                       <i className="fa-solid fa-circle-check"></i> Prérequis
                     </div>
-                    <div className="section-content">
-                      {modalDetail.formation_prerequis}
-                    </div>
+                    <div className="section-content">{modalDetail.formation_prerequis}</div>
                   </div>
                 )}
               </div>
 
-              {/* Stats financières */}
               <div className="detail-stats">
                 <div className="stat-card sc-green">
                   <div className="sc-icon"><i className="fa-solid fa-money-bill-wave"></i></div>
@@ -1165,13 +2001,12 @@ function SessionFormation() {
                 </div>
               </div>
 
-              {/* Dates de la session */}
               <div className="detail-dates">
                 <div className="date-block">
                   <i className="fa-solid fa-calendar-plus"></i>
                   <div>
                     <span className="date-lbl">Date de début</span>
-                    <span className="date-val">{fmtDate(modalDetail.date_debut)}</span>
+                    <span className="date-val">{modalDetail.date_debut ? fmtDate(modalDetail.date_debut) : <span style={{ color: "#f59e0b" }}>Non définie</span>}</span>
                   </div>
                 </div>
                 <i className="fa-solid fa-arrow-right date-arrow"></i>
@@ -1179,12 +2014,11 @@ function SessionFormation() {
                   <i className="fa-solid fa-calendar-check"></i>
                   <div>
                     <span className="date-lbl">Date de fin</span>
-                    <span className="date-val">{fmtDate(modalDetail.date_fin)}</span>
+                    <span className="date-val">{modalDetail.date_fin ? fmtDate(modalDetail.date_fin) : <span style={{ color: "#f59e0b" }}>Non définie</span>}</span>
                   </div>
                 </div>
               </div>
 
-              {/* SECTION FORMATEURS AVEC SCROLLBAR */}
               <div className="detail-sec">
                 <div className="detail-sec-title">
                   <i className="fa-solid fa-chalkboard-user"></i> Formateurs assignés ({modalDetail.formateurs_detail?.length || 0})
@@ -1214,24 +2048,39 @@ function SessionFormation() {
                   )}
                 </div>
               </div>
+
+              {/* 👇 SECTION ÉTUDIANTS AJOUTÉE */}
+              <SessionEtudiantsSection 
+                sessionId={modalDetail.id} 
+                onViewDetail={(etudiantId) => setModalDetailEtudiant(etudiantId)}
+              />
             </div>
             
             <div className="modal-footer">
               <button className="btn btn-cancel" onClick={() => setModalDetail(null)}>Fermer</button>
-              <button className="btn btn-update" onClick={() => {
-                const session = modalDetail;
-                setModalDetail(null);
-                openModif(session);
-              }}>
-                <i className="fa-solid fa-pen"></i> Modifier
-              </button>
+              {isSuperAdmin && modalDetail.statut_session !== 'terminee' && (
+                <button className="btn btn-update" onClick={() => {
+                  const session = modalDetail;
+                  setModalDetail(null);
+                  openModif(session);
+                }}>
+                  <i className="fa-solid fa-pen"></i> Modifier
+                </button>
+              )}
             </div>
           </div>
         </div>
       )}
 
-      {/* MODAL AJOUT - garder le reste inchangé */}
-      {modalAjout && (
+      {/* 👇 MODAL DÉTAIL ÉTUDIANT AJOUTÉ */}
+      <EtudiantDetailModal
+        etudiantId={modalDetailEtudiant}
+        visible={!!modalDetailEtudiant}
+        onClose={() => setModalDetailEtudiant(null)}
+      />
+
+      {/* MODAL AJOUT - accessible uniquement au Super Admin */}
+      {isSuperAdmin && modalAjout && (
         <div className="modal-overlay show" onClick={(e) => handleOverlay(e, () => { if (!submitLoading) setModalAjout(false); })}>
           <div className="modal" ref={modalAjoutRef}>
             <div className="modal-header">
@@ -1369,8 +2218,8 @@ function SessionFormation() {
         </div>
       )}
 
-      {/* MODAL MODIFICATION */}
-      {modalModif && (
+      {/* MODAL MODIFICATION - accessible uniquement au Super Admin */}
+      {isSuperAdmin && modalModif && (
         <div className="modal-overlay show" onClick={(e) => handleOverlay(e, () => { if (!submitLoading) setModalModif(null); })}>
           <div className="modal" ref={modalModifRef}>
             <div className="modal-header modif-header">
@@ -1507,21 +2356,17 @@ function SessionFormation() {
         </div>
       )}
 
-      {/* MODAL SUPPRESSION */}
-      {modalSuppr && (
+      {/* MODAL SUPPRESSION - accessible uniquement au Super Admin */}
+      {isSuperAdmin && modalSuppr && (
         <div className="modal-overlay show" onClick={(e) => handleOverlay(e, () => { if (!submitLoading) setModalSuppr(null); })}>
           <div className="modal modal-suppr">
-            {/* Icône corbeille */}
             <div className="modal-suppr-icon-wrap">
               <div className="modal-suppr-icon-circle">
                 <i className="fa-solid fa-trash-can"></i>
               </div>
             </div>
-
             <div className="modal-body" style={{ textAlign: "center", paddingTop: "0" }}>
               <h2 className="modal-suppr-title-main">Supprimer la session</h2>
-
-              {/* Carte session */}
               <div className="modal-suppr-card">
                 <div className="modal-suppr-avatar">
                   {modalSuppr.intitule_session?.slice(0, 2).toUpperCase() || "SF"}
@@ -1531,14 +2376,11 @@ function SessionFormation() {
                   <div className="modal-suppr-sub">#{String(modalSuppr.id).padStart(3, "0")}</div>
                 </div>
               </div>
-
-              {/* Avertissement */}
               <div className="modal-suppr-warning">
                 <i className="fa-solid fa-triangle-exclamation"></i>
                 <span>Cette action est <strong>irréversible</strong>. Toutes les données associées seront définitivement supprimées.</span>
               </div>
             </div>
-
             <div className="modal-footer modal-suppr-footer">
               <button className="btn btn-cancel btn-suppr-annuler" onClick={() => setModalSuppr(null)} disabled={submitLoading}>
                 <i className="fa-solid fa-xmark"></i> Annuler

@@ -859,3 +859,1408 @@
   font-size: 14px;
   margin: 0;
 }
+/* ═══════════════════════════════════════════════════════════════
+   BOUTON "Ajouter un échange"
+═══════════════════════════════════════════════════════════════ */
+.btn-add-echange {
+  background: #EFF6FF;
+  color: #3B82F6;
+  border: 1.5px solid #BFDBFE;
+  padding: 7px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  font-family: 'Poppins', sans-serif;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.2s;
+  white-space: nowrap;
+}
+
+.btn-add-echange:hover {
+  background: #3B82F6;
+  color: white;
+  border-color: #3B82F6;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   FORMATIONS CHECKBOXES  (RelanceModal)
+═══════════════════════════════════════════════════════════════ */
+.formations-checkboxes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  background: #F8FAFC;
+  border: 1px solid #E5E7EB;
+  border-radius: 8px;
+  max-height: 160px;
+  overflow-y: auto;
+}
+
+.formations-checkboxes::-webkit-scrollbar { width: 4px; }
+.formations-checkboxes::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+  border-radius: 2px;
+}
+
+.checkbox-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+  padding: 5px 6px;
+  border-radius: 6px;
+  transition: background 0.15s;
+  font-size: 13px;
+  color: #374151;
+  user-select: none;
+}
+
+.checkbox-item:hover {
+  background: #EFF9FD;
+}
+
+.checkbox-item input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: #4aa3c7;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.checkbox-label {
+  font-size: 13px;
+  color: #374151;
+}
+
+.selected-formations {
+  margin-top: 6px;
+  padding: 4px 8px;
+  background: #EFF9FD;
+  border-radius: 6px;
+  color: #4aa3c7;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.selected-formations small {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   RADIO BOUTONS TYPE D'ÉCHANGE  (popup OK + popup spontané)
+═══════════════════════════════════════════════════════════════ */
+.echange-type-radios {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.echange-type-radio {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border: 1.5px solid #E5E7EB;
+  border-radius: 8px;
+  font-size: 13px;
+  font-family: 'Poppins', sans-serif;
+  color: #475569;
+  cursor: pointer;
+  transition: all 0.18s;
+  user-select: none;
+  background: white;
+}
+
+.echange-type-radio input[type="radio"] {
+  display: none;
+}
+
+.echange-type-radio:hover {
+  border-color: #4aa3c7;
+  color: #4aa3c7;
+}
+
+.echange-type-radio.active {
+  background: #EFF9FD;
+  border-color: #4aa3c7;
+  color: #4aa3c7;
+  font-weight: 600;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   INFO BANNER  (popup OK)
+═══════════════════════════════════════════════════════════════ */
+.ok-prompt-info {
+  font-size: 13px;
+  color: #475569;
+  background: #EFF6FF;
+  border: 1px solid #BFDBFE;
+  border-radius: 8px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   BOUTON OK (vert) dans le footer modal
+═══════════════════════════════════════════════════════════════ */
+.btn-relance-save.btn-ok {
+  background: linear-gradient(135deg, #10b981, #059669);
+  border-color: #059669;
+}
+
+.btn-relance-save.btn-ok:hover:not(:disabled) {
+  background: linear-gradient(135deg, #059669, #047857);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   ICON OK dans header modal
+═══════════════════════════════════════════════════════════════ */
+.relance-modal-icon.ok-icon {
+  background: #DCFCE7;
+}
+
+.relance-modal-icon.ok-icon i {
+  color: #16A34A;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   BOUTON SUPPRIMER dans footer modal
+═══════════════════════════════════════════════════════════════ */
+.btn-relance-delete {
+  background: #FEF2F2;
+  color: #EF4444;
+  border: 1.5px solid #FECACA;
+  padding: 9px 20px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: 'Poppins', sans-serif;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn-relance-delete:hover {
+  background: #EF4444;
+  color: white;
+  border-color: #EF4444;
+}
+
+
+
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   relances.css  —  palette assortie à l'application
+   #33CCFF → bleu ciel  (accents, focus, icônes)
+   #336699 → bleu marine (boutons principaux, titres)
+   #FFCC33 → or          (action OK / confirmation)
+   #1E3A5F → marine foncé (textes titres)
+   #F8FAFC → gris perle  (fonds)
+══════════════════════════════════════════════════════════════════════════════ */
+
+/* ─── Overlay (utilisé uniquement dans Home.js) ───────────────────────────── */
+.relance-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 30, 55, 0.38);
+  backdrop-filter: blur(3px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2000;
+  animation: fadeInOverlay .18s ease;
+}
+
+@keyframes fadeInOverlay {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+/* ─── Carte modale (Home) ──────────────────────────────────────────────────── */
+.relance-modal-card {
+  background: #fff;
+  border-radius: 14px;
+  width: 100%;
+  max-width: 460px;
+  box-shadow: 0 20px 60px rgba(30, 58, 95, 0.18);
+  overflow: hidden;
+  animation: slideUpModal .22s cubic-bezier(.34,1.56,.64,1);
+}
+
+@keyframes slideUpModal {
+  from { transform: translateY(20px); opacity: 0; }
+  to   { transform: translateY(0);    opacity: 1; }
+}
+
+.relance-modal-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 22px 14px;
+  border-bottom: 3px solid #33CCFF;
+  background: #fff;
+}
+
+.relance-modal-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  background: linear-gradient(135deg, #33CCFF, #1a9ebb);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 15px;
+  flex-shrink: 0;
+}
+
+.relance-modal-icon.ok-icon     { background: linear-gradient(135deg, #1A6B4A, #22a868); }
+.relance-modal-icon.reprog-icon { background: linear-gradient(135deg, #FFCC33, #e6b800); }
+
+.relance-modal-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #1E3A5F;
+  flex: 1;
+  margin: 0;
+}
+
+.relance-modal-close {
+  width: 30px;
+  height: 30px;
+  background: #F1F5F9;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 13px;
+  color: #64748b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background .15s, color .15s;
+}
+.relance-modal-close:hover { background: #fee2e2; color: #e53e3e; }
+
+.relance-modal-body {
+  padding: 18px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.relance-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.relance-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #475569;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+.relance-label i { color: #33CCFF; }
+
+.required-star { color: #e53e3e; margin-left: 2px; }
+.optional-tag  { font-size: 11px; font-weight: 400; color: #94a3b8; margin-left: 4px; text-transform: none; }
+
+.relance-input,
+.relance-textarea {
+  border: 1.5px solid #E2E8F0;
+  border-radius: 9px;
+  padding: 9px 12px;
+  font-size: 13px;
+  color: #1E3A5F;
+  background: #fff;
+  transition: border-color .2s, box-shadow .2s;
+  resize: vertical;
+  font-family: 'Poppins', sans-serif;
+}
+.relance-input:focus,
+.relance-textarea:focus {
+  outline: none;
+  border-color: #33CCFF;
+  box-shadow: 0 0 0 3px rgba(51,204,255,.12);
+}
+
+.relance-error-banner {
+  background: #fff5f5;
+  color: #c0392b;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  padding: 9px 13px;
+  font-size: 12.5px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.relance-modal-footer {
+  padding: 14px 22px 18px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  border-top: 1px solid #F1F5F9;
+}
+
+.btn-relance-cancel {
+  height: 36px;
+  padding: 0 16px;
+  border: 1.5px solid #E2E8F0;
+  border-radius: 9px;
+  background: #F8FAFC;
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  font-family: 'Poppins', sans-serif;
+  transition: all .15s;
+}
+.btn-relance-cancel:hover { background: #E2E8F0; }
+
+.btn-relance-save {
+  height: 36px;
+  padding: 0 18px;
+  border: none;
+  border-radius: 9px;
+  background: #336699;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: 'Poppins', sans-serif;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  box-shadow: 0 3px 12px rgba(51,102,153,.28);
+  transition: all .15s;
+}
+.btn-relance-save:hover    { background: #2a5580; transform: translateY(-1px); }
+.btn-relance-save:disabled { opacity: .6; cursor: not-allowed; transform: none; }
+.btn-relance-save.btn-ok   { background: #1A6B4A; box-shadow: 0 3px 12px rgba(26,107,74,.28); }
+.btn-relance-save.btn-ok:hover { background: #155838; }
+
+/* ════════════════════════════════════════════════════════════
+   BOÎTE RELANCE INLINE  (dans la page détail prospect)
+   Identique visuellement à .convert-box
+════════════════════════════════════════════════════════════ */
+.relance-box {
+  background: linear-gradient(135deg, #EBF8FF 0%, #F0F7FF 100%);
+  border: 1.5px solid rgba(51,204,255,.30);
+  border-radius: 12px;
+  padding: 18px 20px;
+  margin-bottom: 18px;
+  position: relative;
+  animation: slideUpModal .2s ease;
+}
+
+.relance-box-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #1A7A99;
+  margin-bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.relance-box-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 28px;
+  height: 28px;
+  border: none;
+  background: rgba(0,0,0,.06);
+  border-radius: 7px;
+  cursor: pointer;
+  font-size: 12px;
+  color: #64748B;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: .18s;
+}
+.relance-box-close:hover { background: #fee2e2; color: #e53e3e; }
+
+.relance-box .relance-field { margin-bottom: 12px; }
+
+.relance-box .relance-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #336699;
+  text-transform: uppercase;
+  letter-spacing: .4px;
+  margin-bottom: 5px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid rgba(51,102,153,.15);
+}
+.relance-box .relance-label i { color: #33CCFF; }
+
+.relance-box .relance-input,
+.relance-box .relance-textarea {
+  background: #fff;
+  border-color: #CBD5E1;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.relance-box .relance-input:focus,
+.relance-box .relance-textarea:focus {
+  border-color: #33CCFF;
+  box-shadow: 0 0 0 3px rgba(51,204,255,.12);
+}
+
+.relance-box-footer {
+  display: flex;
+  gap: 10px;
+  margin-top: 14px;
+  align-items: center;
+}
+
+.relance-box-footer .btn-relance-cancel {
+  height: 36px;
+  background: #F1F5F9;
+  border: none;
+  font-size: 13px;
+}
+
+.relance-box-footer .btn-relance-save {
+  flex: 1;
+  height: 36px;
+  justify-content: center;
+}
+
+/* ════════════════════════════════════════════════════════════
+   BADGES STATUT
+════════════════════════════════════════════════════════════ */
+.badge-late   { background: rgba(249,115,22,.10);  color: #c2410c; border: 1px solid rgba(249,115,22,.30); }
+.badge-today  { background: rgba(229,62,62,.10);   color: #c0392b; border: 1px solid rgba(229,62,62,.30);  }
+.badge-future { background: rgba(34,197,94,.10);   color: #15803d; border: 1px solid rgba(34,197,94,.30);  }
+.badge-done   { background: rgba(51,102,153,.10);  color: #336699; border: 1px solid rgba(51,102,153,.25); }
+
+.reminder-badge,
+.relance-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 20px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* ════════════════════════════════════════════════════════════
+   SECTION HISTORIQUE  (dans page détail prospect)
+════════════════════════════════════════════════════════════ */
+.prospect-relances-section {
+  margin-top: 18px;
+  background: #fff;
+  border-radius: 14px;
+  border: 1px solid #E8EDF3;
+  box-shadow: 0 2px 16px rgba(30,58,95,.07);
+  overflow: hidden;
+}
+
+.relances-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  border-bottom: 2px solid #33CCFF;
+  background: linear-gradient(90deg, #1E3A5F 0%, #336699 100%);
+}
+
+.relances-section-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  letter-spacing: .3px;
+}
+.relances-section-title i { color: #33CCFF; }
+
+.btn-add-relance {
+  height: 30px;
+  padding: 0 14px;
+  border: 1.5px solid rgba(51,204,255,.5);
+  border-radius: 8px;
+  background: rgba(51,204,255,.15);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: 'Poppins', sans-serif;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transition: all .15s;
+}
+.btn-add-relance:hover { background: rgba(51,204,255,.30); border-color: #33CCFF; }
+
+/* Table historique */
+.relances-history-table-wrap { overflow-x: auto; }
+
+.relances-history-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.relances-history-table th {
+  background: #F8FAFC;
+  padding: 10px 14px;
+  text-align: left;
+  font-size: 11px;
+  font-weight: 600;
+  color: #94A3B8;
+  text-transform: uppercase;
+  letter-spacing: .5px;
+  border-bottom: 1px solid #E8EDF3;
+  white-space: nowrap;
+}
+
+.relances-history-table td {
+  padding: 11px 14px;
+  border-bottom: 1px solid #F1F5F9;
+  color: #334155;
+  vertical-align: middle;
+  font-size: 13px;
+}
+
+.relances-history-table tbody tr { transition: background .15s; }
+.relances-history-table tbody tr:hover { background: #F0F7FF; }
+.relances-history-table tr:last-child td { border-bottom: none; }
+.relances-history-table tr.row-fait td { opacity: .55; }
+
+.relance-comment-cell {
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.no-comment { color: #CBD5E1; font-style: italic; }
+
+.relance-row-actions { display: flex; gap: 6px; align-items: center; }
+
+.btn-ok-relance {
+  height: 28px;
+  padding: 0 12px;
+  border: 1.5px solid rgba(26,107,74,.30);
+  border-radius: 7px;
+  background: rgba(26,107,74,.08);
+  color: #1A6B4A;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: 'Poppins', sans-serif;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  transition: all .15s;
+}
+.btn-ok-relance:hover:not(:disabled) { background: rgba(26,107,74,.18); }
+.btn-ok-relance:disabled             { opacity: .45; cursor: not-allowed; }
+
+.btn-delete-relance {
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 7px;
+  background: rgba(229,62,62,.09);
+  color: #e53e3e;
+  cursor: pointer;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all .15s;
+}
+.btn-delete-relance:hover { background: #e53e3e; color: #fff; }
+
+.relances-loading,
+.relances-empty {
+  text-align: center;
+  padding: 28px;
+  color: #94a3b8;
+  font-size: 13px;
+}
+
+/* ════════════════════════════════════════════════════════════
+   CARTES RELANCES  (dashboard Home)
+════════════════════════════════════════════════════════════ */
+.reminder-ok-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 20px;
+  color: #CBD5E1;
+  flex-shrink: 0;
+  transition: color .15s, transform .15s;
+  padding: 2px;
+}
+.reminder-ok-btn:hover:not(:disabled) { color: #1A6B4A; transform: scale(1.1); }
+.reminder-ok-btn.ok-done  { color: #1A6B4A; cursor: default; }
+.reminder-ok-btn:disabled { opacity: .45; }
+
+.reminder-comment {
+  font-size: 11px;
+  color: #64748b;
+  margin-top: 2px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-style: italic;
+}
+
+.relances-total-badge {
+  background: rgba(51,204,255,.12);
+  color: #1A7A99;
+  border: 1px solid rgba(51,204,255,.35);
+  border-radius: 20px;
+  padding: 3px 12px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.relances-loading-home {
+  text-align: center;
+  padding: 32px;
+  color: #94a3b8;
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.relances-error-home {
+  text-align: center;
+  padding: 24px;
+  color: #c0392b;
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.btn-retry {
+  height: 32px;
+  padding: 0 16px;
+  border: 1.5px solid rgba(229,62,62,.35);
+  border-radius: 8px;
+  background: rgba(229,62,62,.07);
+  color: #c0392b;
+  font-size: 12px;
+  font-family: 'Poppins', sans-serif;
+  cursor: pointer;
+  transition: background .15s;
+}
+.btn-retry:hover { background: rgba(229,62,62,.15); }
+
+/* ════════════════════════════════════════════════════════════
+   POPUP REPROGRAMMATION
+════════════════════════════════════════════════════════════ */
+.reprog-card   { max-width: 420px; }
+.reprog-header { border-bottom-color: #FFCC33 !important; }
+.reprog-footer { gap: 12px; }
+.reprog-prompt-text {
+  font-size: 14px;
+  color: #334155;
+  line-height: 1.7;
+  text-align: center;
+  padding: 4px 0;
+}
+
+/* ════════════════════════════════════════════════════════════
+   BOUTON SIDEBAR  (page détail prospect)
+════════════════════════════════════════════════════════════ */
+.det-action-relance {
+  background: linear-gradient(135deg, #33CCFF 0%, #1a9ebb 100%) !important;
+  color: #fff !important;
+  border: none !important;
+  box-shadow: 0 3px 12px rgba(51,204,255,.30) !important;
+}
+.det-action-relance:hover {
+  opacity: 0.88 !important;
+  transform: translateY(-1px) !important;
+}
+
+/* relances.css */
+
+.relance-formation {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(51, 102, 153, 0.08);
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  color: #336699;
+  white-space: nowrap;
+}
+
+.relance-formation i {
+  font-size: 10px;
+  color: #33CCFF;
+}
+
+.no-formation {
+  color: #CBD5E1;
+  font-style: italic;
+}
+
+
+/* ── Modal confirmation suppression ── */
+.delete-confirm-card .relance-modal-header {
+  background: #FFF5F5;
+}
+
+.delete-icon {
+  background: #FEE2E2 !important;
+  color: #EF4444 !important;
+}
+
+.delete-confirm-text {
+  font-size: 14px;
+  color: #475569;
+  line-height: 1.6;
+}
+
+.delete-confirm-sub {
+  font-size: 12px;
+  color: #94A3B8;
+  display: block;
+  margin-top: 4px;
+}
+
+.btn-relance-delete {
+  background: #FEF2F2;
+  color: #EF4444;
+  border: 1.5px solid #FECACA;
+  padding: 9px 20px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: 'Poppins', sans-serif;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn-relance-delete:hover {
+  background: #EF4444;
+  color: white;
+  border-color: #EF4444;
+}
+
+
+
+
+
+
+/* ════════════════════════════════════════════════════════════
+   STYLE HISTORIQUE DES ÉCHANGES  —  layout capture
+════════════════════════════════════════════════════════════ */
+
+.echanges-historique {
+  background: transparent;
+  padding: 4px 0;
+}
+
+/* Liste des échanges */
+.echanges-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+/* ── Wrapper timeline : icône ronde + ligne verte + carte ── */
+.echange-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 10px 0;
+  position: relative;
+}
+
+/* Ligne verticale verte entre les items */
+.echange-row:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: 19px;
+  top: 52px;
+  bottom: -10px;
+  width: 2px;
+  background: #D1FAE5;
+}
+
+/* Icône ronde verte (timeline) */
+.echange-timeline-icon {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #ECFDF5;
+  border: 2px solid #6EE7B7;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #10B981;
+  font-size: 15px;
+  margin-top: 6px;
+  z-index: 1;
+}
+
+/* Carte principale */
+.echange-card {
+  flex: 1;
+  background: #fff;
+  border: 1px solid #E8EDF3;
+  border-radius: 10px;
+  padding: 12px 16px;
+  position: relative;
+  min-width: 0;
+}
+
+/* En-tête de la carte : badge type + agent à droite */
+.echange-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  padding-right: 32px; /* espace pour le bouton supprimer */
+}
+
+/* Badge "Appel Téléphonique" */
+.echange-type {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #ECFDF5;
+  border: 1px solid #A7F3D0;
+  border-radius: 20px;
+  padding: 3px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #059669;
+}
+
+.echange-type i {
+  font-size: 11px;
+  color: #10B981;
+}
+
+/* Agent / source à droite du header */
+.echange-agent {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: #94A3B8;
+  font-weight: 500;
+}
+
+.echange-agent i {
+  font-size: 11px;
+  color: #CBD5E1;
+}
+
+/* Bouton supprimer en haut à droite de la carte */
+.echange-delete-icon {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background: transparent;
+  border: none;
+  color: #CBD5E1;
+  cursor: pointer;
+  font-size: 13px;
+  padding: 5px;
+  border-radius: 6px;
+  transition: all 0.2s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1;
+}
+
+.echange-delete-icon:hover {
+  color: #EF4444;
+  background: rgba(239, 68, 68, 0.1);
+}
+
+/* Date */
+.echange-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #64748B;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 6px;
+  padding: 3px 10px;
+  margin-bottom: 12px;
+}
+
+.echange-date i {
+  font-size: 11px;
+  color: #94A3B8;
+}
+
+/* Contenu : boîte bordée */
+.echange-content {
+  border: 1px solid #E8EDF3;
+  border-radius: 8px;
+  padding: 10px 14px;
+  background: #FAFBFC;
+  margin-bottom: 10px;
+}
+
+.echange-message {
+  font-size: 13px;
+  color: #334155;
+  line-height: 1.6;
+  margin-bottom: 0;
+}
+
+.echange-notes {
+  font-size: 13px;
+  color: #475569;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed #E2E8F0;
+  line-height: 1.5;
+}
+
+.notes-label {
+  font-weight: 600;
+  color: #475569;
+  margin-right: 4px;
+}
+
+/* Actions */
+.echange-actions {
+  display: flex;
+  align-items: center;
+  margin-top: 6px;
+}
+
+.action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px;
+  height: 30px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+  font-family: 'Poppins', sans-serif;
+  border: none;
+}
+
+.action-ok {
+  background: rgba(16, 185, 129, 0.1);
+  color: #059669;
+  border: 1px solid rgba(16, 185, 129, 0.25);
+}
+
+.action-ok:hover:not(:disabled) {
+  background: #059669;
+  color: #fff;
+}
+
+.action-ok:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Loading et empty state */
+.echanges-loading,
+.echanges-empty {
+  text-align: center;
+  padding: 48px 24px;
+  color: #94A3B8;
+}
+
+.echanges-empty i {
+  font-size: 42px;
+  color: #CBD5E1;
+  margin-bottom: 12px;
+  display: block;
+}
+
+.echanges-empty p {
+  font-size: 14px;
+  margin: 0;
+}
+/* ════════════════════════════════════════════════════════════
+   NOUVEAU : Badges formation / source / notes  (ligne tags)
+════════════════════════════════════════════════════════════ */
+
+/* Compteur échanges dans le header de section */
+.historiques-count-badge {
+  display: inline-flex;
+  align-items: center;
+  background: #EFF6FF;
+  color: #3B82F6;
+  border: 1.5px solid #BFDBFE;
+  border-radius: 20px;
+  padding: 2px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  margin-left: 10px;
+}
+
+/* Rangée de tags sous le header de carte */
+.echange-tags-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+/* Tag générique */
+.echange-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  border: 1px solid transparent;
+}
+
+/* Formation : bleu marine */
+.echange-tag-formation {
+  background: #EFF6FF;
+  color: #1E40AF;
+  border-color: #BFDBFE;
+}
+.echange-tag-formation i { color: #3B82F6; }
+
+/* Source Relance : vert */
+.badge-source-relance {
+  background: #F0FDF4;
+  color: #166534;
+  border-color: #BBF7D0;
+}
+.badge-source-relance i { color: #22C55E; }
+
+/* Source Contact spontané : orange */
+.badge-source-spontane {
+  background: #FFF7ED;
+  color: #9A3412;
+  border-color: #FED7AA;
+}
+.badge-source-spontane i { color: #F97316; }
+
+/* Notes chaud : rouge-orange */
+.badge-notes-chaud {
+  background: #FFF1F2;
+  color: #BE123C;
+  border-color: #FECDD3;
+}
+.badge-notes-chaud i { color: #F43F5E; }
+
+/* Notes moyen : jaune ambre */
+.badge-notes-moyen {
+  background: #FFFBEB;
+  color: #92400E;
+  border-color: #FDE68A;
+}
+.badge-notes-moyen i { color: #F59E0B; }
+
+/* Notes froid : bleu-gris */
+.badge-notes-froid {
+  background: #F0F9FF;
+  color: #075985;
+  border-color: #BAE6FD;
+}
+.badge-notes-froid i { color: #0EA5E9; }
+
+/* Badge type échange — variantes couleur */
+.badge-type-appel   { background: #ECFDF5; color: #065F46; border-color: #A7F3D0; }
+.badge-type-appel i { color: #10B981; }
+.badge-type-email   { background: #EFF6FF; color: #1D4ED8; border-color: #BFDBFE; }
+.badge-type-email i { color: #3B82F6; }
+.badge-type-message { background: #FFFBEB; color: #92400E; border-color: #FDE68A; }
+.badge-type-message i { color: #F59E0B; }
+.badge-type-rdv     { background: #F5F3FF; color: #4C1D95; border-color: #DDD6FE; }
+.badge-type-rdv i   { color: #8B5CF6; }
+.badge-type-autre   { background: #F1F5F9; color: #475569; border-color: #CBD5E1; }
+
+/* Côté droit du header carte : agent + bouton suppr */
+.echange-header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* Label "Résumé :" */
+.echange-resume-label {
+  font-size: 12px;
+  color: #475569;
+  margin-bottom: 4px;
+}
+.echange-resume-label strong { color: #1E3A5F; }
+
+/* Bouton supprimer inline dans la carte */
+.echange-delete-icon {
+  background: transparent;
+  border: none;
+  color: #CBD5E1;
+  cursor: pointer;
+  font-size: 13px;
+  padding: 5px 6px;
+  border-radius: 6px;
+  transition: all 0.2s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.echange-delete-icon:hover {
+  color: #EF4444;
+  background: rgba(239, 68, 68, 0.1);
+}
+.btn-add-echange {
+  background: #EFF6FF;
+  color: #3B82F6;
+  border: 1.5px solid #BFDBFE;
+  padding: 7px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  font-family: 'Poppins', sans-serif;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.2s;
+  white-space: nowrap;
+}
+
+.btn-add-echange:hover {
+  background: #3B82F6;
+  color: white;
+  border-color: #3B82F6;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   FORMATIONS CHECKBOXES  (RelanceModal)
+═══════════════════════════════════════════════════════════════ */
+.formations-checkboxes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  background: #F8FAFC;
+  border: 1px solid #E5E7EB;
+  border-radius: 8px;
+  max-height: 160px;
+  overflow-y: auto;
+}
+
+.formations-checkboxes::-webkit-scrollbar { width: 4px; }
+.formations-checkboxes::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+  border-radius: 2px;
+}
+
+.checkbox-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+  padding: 5px 6px;
+  border-radius: 6px;
+  transition: background 0.15s;
+  font-size: 13px;
+  color: #374151;
+  user-select: none;
+}
+
+.checkbox-item:hover {
+  background: #EFF9FD;
+}
+
+.checkbox-item input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: #4aa3c7;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.checkbox-label {
+  font-size: 13px;
+  color: #374151;
+}
+
+.selected-formations {
+  margin-top: 6px;
+  padding: 4px 8px;
+  background: #EFF9FD;
+  border-radius: 6px;
+  color: #4aa3c7;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.selected-formations small {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   RADIO BOUTONS TYPE D'ÉCHANGE  (popup OK + popup spontané)
+═══════════════════════════════════════════════════════════════ */
+.echange-type-radios {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.echange-type-radio {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border: 1.5px solid #E5E7EB;
+  border-radius: 8px;
+  font-size: 13px;
+  font-family: 'Poppins', sans-serif;
+  color: #475569;
+  cursor: pointer;
+  transition: all 0.18s;
+  user-select: none;
+  background: white;
+}
+
+.echange-type-radio input[type="radio"] {
+  display: none;
+}
+
+.echange-type-radio:hover {
+  border-color: #4aa3c7;
+  color: #4aa3c7;
+}
+
+.echange-type-radio.active {
+  background: #EFF9FD;
+  border-color: #4aa3c7;
+  color: #4aa3c7;
+  font-weight: 600;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   INFO BANNER  (popup OK)
+═══════════════════════════════════════════════════════════════ */
+.ok-prompt-info {
+  font-size: 13px;
+  color: #475569;
+  background: #EFF6FF;
+  border: 1px solid #BFDBFE;
+  border-radius: 8px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   BOUTON OK (vert) dans le footer modal
+═══════════════════════════════════════════════════════════════ */
+.btn-relance-save.btn-ok {
+  background: linear-gradient(135deg, #10b981, #059669);
+  border-color: #059669;
+}
+
+.btn-relance-save.btn-ok:hover:not(:disabled) {
+  background: linear-gradient(135deg, #059669, #047857);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   ICON OK dans header modal
+═══════════════════════════════════════════════════════════════ */
+.relance-modal-icon.ok-icon {
+  background: #DCFCE7;
+}
+
+.relance-modal-icon.ok-icon i {
+  color: #16A34A;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   BOUTON SUPPRIMER dans footer modal
+═══════════════════════════════════════════════════════════════ */
+.btn-relance-delete {
+  background: #FEF2F2;
+  color: #EF4444;
+  border: 1.5px solid #FECACA;
+  padding: 9px 20px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: 'Poppins', sans-serif;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn-relance-delete:hover {
+  background: #EF4444;
+  color: white;
+  border-color: #EF4444;
+}
+
+
+/* src/styles/crm/relances.css ou prospects.css */
+.badge-notes-perdu {
+  background: rgba(239, 68, 68, 0.12);
+  color: #dc2626;
+  border: 1px solid rgba(239, 68, 68, 0.3);
+}
+
+.badge-notes-perdu::before {
+  content: "🚫";
+  margin-right: 4px;
+}

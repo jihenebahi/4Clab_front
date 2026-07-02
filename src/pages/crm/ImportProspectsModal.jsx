@@ -232,6 +232,11 @@ export default function ImportProspectsModal({ isOpen, onClose, onSuccess }) {
                   <span className="imp-stat-num">{result.created}</span>
                   <span className="imp-stat-label">Créés</span>
                 </div>
+                <div className="imp-stat imp-stat--updated">
+                        <span className="imp-stat-num">{result.updated ?? 0}</span>
+                        <span className="imp-stat-label">Mis à jour</span>
+                </div>
+
                 <div className="imp-stat imp-stat--error">
                   <span className="imp-stat-num">{result.errors.length}</span>
                   <span className="imp-stat-label">Erreurs</span>

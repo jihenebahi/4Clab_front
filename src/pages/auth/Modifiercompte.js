@@ -271,7 +271,7 @@ const ModifierCompte = () => {
                     className={errors.role && touched.role ? 'error' : ''}>
                     <option value="" disabled>Sélectionner un rôle</option>
                     <option value="super_admin">Super Administrateur</option>
-                    <option value="responsable">Responsable Pédagogique</option>
+                    <option value="agent_marketing">Agent Marketing</option> 
                   </select>
                   <i className="fa-solid fa-chevron-down select-arrow"></i>
                 </div>

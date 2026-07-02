@@ -17,24 +17,26 @@ import {
 } from "../../services/crm/Marketingservice";
 
 // ─── Constantes ───────────────────────────────────────────────────────────────
-const STATUTS_PROSPECT = [
-  { label: "Nouveau",   value: "nouveau" },
-  { label: "Contacté",  value: "contacte" },
-  { label: "Intéressé", value: "interesse" },
-  { label: "Converti",  value: "converti" },
-  { label: "Perdu",     value: "perdu" },
+const STATUTS_PROSPECT_COMPLETS = [
+  { label: "🔥 Très intéressé", value: "Très intéressé", order: 1 },
+  { label: "📈 Intéressé moyen", value: "Intéressé moyen", order: 2 },
+  { label: "👀 Pas intéressé", value: "Pas intéressé", order: 3 },
+  { label: "❄️ Perdu", value: "Perdu", order: 4 },
 ];
 
+const STATUTS_CACHE_KEY = "marketing_mail_statuts_cache";
+const CACHE_DURATION = 24 * 60 * 60 * 1000;
+
+// ⚠️ Les onglets affichent "Attestés" mais la valeur reste "Diplômés" pour le filtrage
 const TABS = [
   { id: "tous",      label: "Tous les e-mails" },
   { id: "Prospects", label: "Prospects" },
   { id: "Étudiants", label: "Étudiants" },
-  { id: "Diplômés",  label: "Diplômés" },
+  { id: "Diplômés",  label: "Attestés" },  // Affichage "Attestés" mais valeur "Diplômés"
   { id: "direct",    label: "Une seule adresse" },
   { id: "archive",   label: "Archivé" },
 ];
 
-// ─── Templates email ──────────────────────────────────────────────────────────
 const EMAIL_TEMPLATES = [
   {
     id: "vide",
@@ -58,23 +60,7 @@ const EMAIL_TEMPLATES = [
     description: "Annoncez une offre spéciale sur vos formations",
     objet: "🎓 Offre spéciale : -20% sur nos formations",
     apercu: "Ne manquez pas cette opportunité limitée dans le temps",
-    message: `Bonjour,
-
-Nous avons une excellente nouvelle pour vous ! 🎉
-
-Dans le cadre de notre promotion exceptionnelle, bénéficiez de **20% de réduction** sur l'ensemble de nos formations pendant une durée limitée.
-
-C'est l'occasion idéale pour :
-✅ Développer vos compétences professionnelles
-✅ Obtenir une certification reconnue
-✅ Booster votre carrière
-
-👉 Utilisez le code PROMO20 lors de votre inscription.
-
-N'attendez plus, les places sont limitées !
-
-Cordialement,
-L'équipe de formation`,
+    message: `Bonjour,\n\nNous avons une excellente nouvelle pour vous ! 🎉\n\nDans le cadre de notre promotion exceptionnelle, bénéficiez de **20% de réduction** sur l'ensemble de nos formations pendant une durée limitée.\n\nC'est l'occasion idéale pour :\n✅ Développer vos compétences professionnelles\n✅ Obtenir une certification reconnue\n✅ Booster votre carrière\n\n👉 Utilisez le code PROMO20 lors de votre inscription.\n\nN'attendez plus, les places sont limitées !\n\nCordialement,\nL'équipe de formation`,
     groupeFiltre: null,
     isProspectOnly: false,
   },
@@ -87,23 +73,7 @@ L'équipe de formation`,
     description: "Présentez une nouvelle formation disponible",
     objet: "🆕 Nouvelle formation disponible : [Nom de la formation]",
     apercu: "Découvrez notre toute nouvelle formation et inscrivez-vous dès maintenant",
-    message: `Bonjour,
-
-Nous sommes ravis de vous annoncer le lancement de notre nouvelle formation : **[Nom de la formation]** 🎓
-
-Cette formation a été spécialement conçue pour vous permettre de :
-• Acquérir des compétences recherchées sur le marché
-• Progresser à votre rythme avec un accompagnement personnalisé
-• Obtenir une certification reconnue par les employeurs
-
-📅 Début des cours : [Date]
-⏱️ Durée : [Durée]
-📍 Format : [Présentiel / En ligne]
-
-Les inscriptions sont ouvertes ! Rejoignez la première promotion et bénéficiez d'un tarif préférentiel.
-
-Cordialement,
-L'équipe pédagogique`,
+    message: `Bonjour,\n\nNous sommes ravis de vous annoncer le lancement de notre nouvelle formation : **[Nom de la formation]** 🎓\n\nCette formation a été spécialement conçue pour vous permettre de :\n• Acquérir des compétences recherchées sur le marché\n• Progresser à votre rythme avec un accompagnement personnalisé\n• Obtenir une certification reconnue par les employeurs\n\n📅 Début des cours : [Date]\n⏱️ Durée : [Durée]\n📍 Format : [Présentiel / En ligne]\n\nLes inscriptions sont ouvertes ! Rejoignez la première promotion et bénéficiez d'un tarif préférentiel.\n\nCordialement,\nL'équipe pédagogique`,
     groupeFiltre: null,
     isProspectOnly: false,
   },
@@ -116,27 +86,7 @@ L'équipe pédagogique`,
     description: "Invitez vos contacts à un événement",
     objet: "📅 Vous êtes invité(e) à [Nom de l'événement]",
     apercu: "Une invitation exclusive rien que pour vous",
-    message: `Bonjour,
-
-Nous avons le plaisir de vous inviter à notre prochain événement : **[Nom de l'événement]** 🎉
-
-📅 Date : [Date]
-🕐 Heure : [Heure]
-📍 Lieu : [Adresse / Lien]
-
-Au programme :
-• [Point 1]
-• [Point 2]
-• [Point 3]
-
-Cet événement est l'occasion de rencontrer nos formateurs, d'échanger avec d'autres professionnels et de découvrir nos nouvelles offres de formation.
-
-🔖 Inscription gratuite mais obligatoire — les places sont limitées.
-
-Nous espérons vous y voir nombreux !
-
-Cordialement,
-L'équipe organisatrice`,
+    message: `Bonjour,\n\nNous avons le plaisir de vous inviter à notre prochain événement : **[Nom de l'événement]** 🎉\n\n📅 Date : [Date]\n🕐 Heure : [Heure]\n📍 Lieu : [Adresse / Lien]\n\nAu programme :\n• [Point 1]\n• [Point 2]\n• [Point 3]\n\nCet événement est l'occasion de rencontrer nos formateurs, d'échanger avec d'autres professionnels et de découvrir nos nouvelles offres de formation.\n\n🔖 Inscription gratuite mais obligatoire — les places sont limitées.\n\nNous espérons vous y voir nombreux !\n\nCordialement,\nL'équipe organisatrice`,
     groupeFiltre: null,
     isProspectOnly: false,
   },
@@ -149,20 +99,7 @@ L'équipe organisatrice`,
     description: "Recontactez des prospects inactifs",
     objet: "Avez-vous eu le temps de réfléchir à votre formation ? 🤔",
     apercu: "Nous pensons encore à vous — votre projet nous tient à cœur",
-    message: `Bonjour,
-
-Je me permets de vous recontacter suite à votre précédent intérêt pour nos formations.
-
-Nous pensons à vous et souhaitons savoir si vous avez eu l'occasion de réfléchir à votre projet de formation.
-
-Si vous avez des questions ou si vous souhaitez en savoir plus, n'hésitez pas à nous contacter. Nous sommes disponibles pour vous accompagner dans votre démarche.
-
-🎁 En guise de geste commercial, nous vous offrons une **session de conseil gratuite** de 30 minutes avec l'un de nos conseillers pédagogiques.
-
-Pour en profiter, répondez simplement à cet email ou appelez-nous au [Numéro].
-
-Cordialement,
-L'équipe commerciale`,
+    message: `Bonjour,\n\nJe me permets de vous recontacter suite à votre précédent intérêt pour nos formations.\n\nNous pensons à vous et souhaitons savoir si vous avez eu l'occasion de réfléchir à votre projet de formation.\n\nSi vous avez des questions ou si vous souhaitez en savoir plus, n'hésitez pas à nous contacter. Nous sommes disponibles pour vous accompagner dans votre démarche.\n\n🎁 En guise de geste commercial, nous vous offrons une **session de conseil gratuite** de 30 minutes avec l'un de nos conseillers pédagogiques.\n\nPour en profiter, répondez simplement à cet email ou appelez-nous au [Numéro].\n\nCordialement,\nL'équipe commerciale`,
     groupeFiltre: "Prospects",
     isProspectOnly: true,
   },
@@ -175,78 +112,14 @@ L'équipe commerciale`,
     description: "Annoncez l'ouverture d'une nouvelle session",
     objet: "🗓️ Nouvelle session ouverte — Inscrivez-vous avant le [Date limite]",
     apercu: "Une nouvelle session démarre bientôt, réservez votre place",
-    message: `Bonjour,
-
-Bonne nouvelle ! Une nouvelle session de formation est désormais disponible. 📚
-
-**Formation :** [Nom de la formation]
-**Dates :** Du [Date début] au [Date fin]
-**Horaires :** [Horaires]
-**Format :** [Présentiel / Distanciel / Hybride]
-
-⚠️ Les places sont limitées — les inscriptions seront clôturées le **[Date limite]**.
-
-Pourquoi choisir cette session ?
-✓ Formateurs expérimentés et certifiés
-✓ Programme mis à jour selon les dernières tendances
-✓ Support pédagogique complet fourni
-✓ Certificat délivré à l'issue de la formation
-
-Pour vous inscrire ou obtenir plus d'informations, répondez à cet email ou contactez-nous directement.
-
-À très bientôt,
-L'équipe de formation`,
+    message: `Bonjour,\n\nBonne nouvelle ! Une nouvelle session de formation est désormais disponible. 📚\n\n**Formation :** [Nom de la formation]\n**Dates :** Du [Date début] au [Date fin]\n**Horaires :** [Horaires]\n**Format :** [Présentiel / Distanciel / Hybride]\n\n⚠️ Les places sont limitées — les inscriptions seront clôturées le **[Date limite]**.\n\nPourquoi choisir cette session ?\n✓ Formateurs expérimentés et certifiés\n✓ Programme mis à jour selon les dernières tendances\n✓ Support pédagogique complet fourni\n✓ Certificat délivré à l'issue de la formation\n\nPour vous inscrire ou obtenir plus d'informations, répondez à cet email ou contactez-nous directement.\n\nÀ très bientôt,\nL'équipe de formation`,
     groupeFiltre: null,
     isProspectOnly: false,
   },
 ];
 
-// ─── Composant Chip avec recherche ──────────────────────────────────────────
-function ChipGroupWithSearch({ items, selected, onChange, title, labelKey = "label", valueKey = "value" }) {
-  const [searchTerm, setSearchTerm] = useState("");
-  const filtered = searchTerm
-    ? items.filter((i) => i[labelKey].toLowerCase().includes(searchTerm.toLowerCase()))
-    : items;
-
-  const toggle = (val) => {
-    const numericVal = typeof val === "string" ? Number(val) : val;
-    onChange(selected.includes(numericVal) ? selected.filter((x) => x !== numericVal) : [...selected, numericVal]);
-  };
-
-  return (
-    <div className="ce-sub-block">
-      <label className="ce-sub-lbl">{title}</label>
-      <div style={{ marginBottom: "8px", position: "relative" }}>
-        <i className="fa-solid fa-magnifying-glass" style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", fontSize: "11px", color: "#94A3B8" }} />
-        <input
-          type="text"
-          placeholder={`Rechercher ${title.toLowerCase()}...`}
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          style={{ width: "100%", padding: "6px 10px 6px 28px", border: "1px solid #E2E8F0", borderRadius: "6px", fontSize: "11px", outline: "none", fontFamily: "inherit" }}
-        />
-      </div>
-      <div className="ce-chips-scroll">
-        {items.length === 0 ? (
-          <div style={{ padding: "8px", textAlign: "center", color: "#94A3B8", fontSize: "11px" }}>Chargement...</div>
-        ) : filtered.length === 0 ? (
-          <div style={{ padding: "8px", textAlign: "center", color: "#94A3B8", fontSize: "11px" }}>Aucun résultat</div>
-        ) : filtered.map((item) => {
-          const itemValue = typeof item[valueKey] === "string" ? Number(item[valueKey]) : item[valueKey];
-          return (
-            <label key={itemValue} className={`ce-chip ${selected.includes(itemValue) ? "ce-chip-on" : ""}`}>
-              <input type="checkbox" checked={selected.includes(itemValue)} onChange={() => toggle(itemValue)} />
-              {item[labelKey]}
-            </label>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-// ─── Composant Chip pour formations (sans nombre) ──────────────────────────
-function ChipGroupFormations({ items, selected, onChange, title }) {
+// ─── Composant Chip pour formations ──────────────────────────────────────────
+function ChipGroupFormations({ items, selected, onChange, title, loading }) {
   const [searchTerm, setSearchTerm] = useState("");
 
   const filtered = searchTerm
@@ -256,6 +129,17 @@ function ChipGroupFormations({ items, selected, onChange, title }) {
   const toggle = (id) => {
     onChange(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
   };
+
+  if (loading) {
+    return (
+      <div className="ce-sub-block">
+        <label className="ce-sub-lbl">{title}</label>
+        <div style={{ padding: "12px", textAlign: "center", color: "#94A3B8" }}>
+          <i className="fa-solid fa-spinner fa-spin" /> Chargement des formations...
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="ce-sub-block">
@@ -286,34 +170,53 @@ function ChipGroupFormations({ items, selected, onChange, title }) {
   );
 }
 
-// ─── Composant Chip pour statuts (sans nombre, sans doublons, sans 0) ──────────────────────────────────
-function ChipGroupStatuts({ items, selected, onChange, title }) {
-  const toggle = (val) => {
-    onChange(selected.includes(val) ? selected.filter((x) => x !== val) : [...selected, val]);
+// ─── Composant Chip pour sessions ──────────────────────────────────────────
+function ChipGroupSessions({ items, selected, onChange, title, loading }) {
+  const [searchTerm, setSearchTerm] = useState("");
+
+  const filtered = searchTerm
+    ? items.filter((i) => i.intitule?.toLowerCase().includes(searchTerm.toLowerCase()))
+    : items;
+
+  const toggle = (id) => {
+    onChange(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
   };
 
-  const uniqueItems = [];
-  const seenValues = new Set();
-  
-  for (const item of items) {
-    if (!seenValues.has(item.value) && item.nombre > 0) {
-      seenValues.add(item.value);
-      uniqueItems.push(item);
-    }
+  if (loading) {
+    return (
+      <div className="ce-sub-block">
+        <label className="ce-sub-lbl">{title}</label>
+        <div style={{ padding: "12px", textAlign: "center", color: "#94A3B8" }}>
+          <i className="fa-solid fa-spinner fa-spin" /> Chargement des sessions...
+        </div>
+      </div>
+    );
   }
 
   return (
     <div className="ce-sub-block">
       <label className="ce-sub-lbl">{title}</label>
+      <div style={{ marginBottom: "8px", position: "relative" }}>
+        <i className="fa-solid fa-magnifying-glass" style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", fontSize: "11px", color: "#94A3B8" }} />
+        <input
+          type="text"
+          placeholder="Rechercher une session..."
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+          style={{ width: "100%", padding: "6px 10px 6px 28px", border: "1px solid #E2E8F0", borderRadius: "6px", fontSize: "11px", outline: "none", fontFamily: "inherit" }}
+        />
+      </div>
       <div className="ce-chips-scroll">
-        {uniqueItems.length === 0 ? (
+        {items.length === 0 ? (
           <div style={{ padding: "8px", textAlign: "center", color: "#94A3B8", fontSize: "11px" }}>
-            Aucun statut disponible pour cette formation
+            Aucune session disponible
           </div>
-        ) : uniqueItems.map((item) => (
-          <label key={item.value} className={`ce-chip ${selected.includes(item.value) ? "ce-chip-on" : ""}`}>
-            <input type="checkbox" checked={selected.includes(item.value)} onChange={() => toggle(item.value)} />
-            {item.label}
+        ) : filtered.length === 0 ? (
+          <div style={{ padding: "8px", textAlign: "center", color: "#94A3B8", fontSize: "11px" }}>Aucun résultat</div>
+        ) : filtered.map((item) => (
+          <label key={item.id} className={`ce-chip ${selected.includes(item.id) ? "ce-chip-on" : ""}`}>
+            <input type="checkbox" checked={selected.includes(item.id)} onChange={() => toggle(item.id)} />
+            {item.intitule}
           </label>
         ))}
       </div>
@@ -321,25 +224,95 @@ function ChipGroupStatuts({ items, selected, onChange, title }) {
   );
 }
 
-// ─── Composant Chip simple ──────────────────────────────────────────────────
-function ChipGroupSimple({ items, selected, onChange, title, labelKey = "label", valueKey = "value" }) {
+// ─── Fonction pour obtenir la couleur d'un niveau ─────────────────────────────
+const getNiveauColor = (niveau) => {
+  if (!niveau) return { background: "#F1F5F9", color: "#64748B" };
+  if (niveau === "Débutant") return { background: "#DCFCE7", color: "#166534", border: "1px solid #BBF7D0" };
+  if (niveau === "Intermédiaire") return { background: "#FEF3C7", color: "#92400E", border: "1px solid #FDE68A" };
+  if (niveau === "Avancé") return { background: "#FEE2E2", color: "#991B1B", border: "1px solid #FECACA" };
+  return { background: "#F1F5F9", color: "#64748B" };
+};
+
+// ─── Composant Chip pour niveaux (avec couleurs) ─────────────────────────────
+function ChipGroupNiveaux({ items, selected, onChange, title, loading }) {
   const toggle = (val) => {
     onChange(selected.includes(val) ? selected.filter((x) => x !== val) : [...selected, val]);
   };
+
+  if (loading) {
+    return (
+      <div className="ce-sub-block">
+        <label className="ce-sub-lbl">{title}</label>
+        <div style={{ padding: "12px", textAlign: "center", color: "#94A3B8" }}>
+          <i className="fa-solid fa-spinner fa-spin" /> Chargement des niveaux...
+        </div>
+      </div>
+    );
+  }
+
+  if (items.length === 0) {
+    return (
+      <div className="ce-sub-block">
+        <label className="ce-sub-lbl">{title}</label>
+        <div style={{ padding: "12px", background: "#F0F9FF", borderRadius: "8px", color: "#0284C7", fontSize: "12px", textAlign: "center" }}>
+          <i className="fa-solid fa-info-circle" style={{ marginRight: "8px" }} />
+          Aucun niveau disponible pour cette formation
+        </div>
+      </div>
+    );
+  }
+
+  const sortedItems = [...items].sort((a, b) => (a.order || 99) - (b.order || 99));
 
   return (
     <div className="ce-sub-block">
       <label className="ce-sub-lbl">{title}</label>
       <div className="ce-chips-scroll">
-        {items.map((item) => {
-          const itemValue = item[valueKey];
+        {sortedItems.map((item) => {
+          const niveauColor = getNiveauColor(item.value);
           return (
-            <label key={itemValue} className={`ce-chip ${selected.includes(itemValue) ? "ce-chip-on" : ""}`}>
-              <input type="checkbox" checked={selected.includes(itemValue)} onChange={() => toggle(itemValue)} />
-              {item[labelKey]}
+            <label 
+              key={item.value} 
+              className={`ce-chip ${selected.includes(item.value) ? "ce-chip-on" : ""}`}
+              style={selected.includes(item.value) ? { 
+                background: niveauColor.background, 
+                color: niveauColor.color,
+                border: `1px solid ${niveauColor.border ? niveauColor.border.split(':')[1] : niveauColor.color}`
+              } : {}}
+            >
+              <input type="checkbox" checked={selected.includes(item.value)} onChange={() => toggle(item.value)} />
+              <span style={!selected.includes(item.value) ? niveauColor : {}}>
+                {item.label}
+              </span>
             </label>
           );
         })}
+      </div>
+    </div>
+  );
+}
+
+// ─── Composant Chip pour statuts ──────────────────────────────────────────
+function ChipGroupStatuts({ items, selected, onChange, title, formationSelected }) {
+  const toggle = (val) => {
+    onChange(selected.includes(val) ? selected.filter((x) => x !== val) : [...selected, val]);
+  };
+
+  const sortedItems = [...items].sort((a, b) => (a.order || 99) - (b.order || 99));
+
+  return (
+    <div className="ce-sub-block">
+      <label className="ce-sub-lbl">
+        {title}
+        {formationSelected && <span style={{ fontSize: "10px", marginLeft: "8px", color: "#4aa3c7" }}>(filtré par formation)</span>}
+      </label>
+      <div className="ce-chips-scroll">
+        {sortedItems.map((item) => (
+          <label key={item.value} className={`ce-chip ${selected.includes(item.value) ? "ce-chip-on" : ""}`}>
+            <input type="checkbox" checked={selected.includes(item.value)} onChange={() => toggle(item.value)} />
+            {item.label}
+          </label>
+        ))}
       </div>
     </div>
   );
@@ -453,7 +426,258 @@ function DateSimpleFilter({ dateValue, setDateValue, label }) {
   );
 }
 
-// ─── Modal Détail email ───────────────────────────────────────────────────────
+// ─── Fonction pour forcer le téléchargement d'un fichier ──────────────────────
+const handleForceDownload = async (fileUrl, fileName) => {
+  try {
+    const response = await fetch(fileUrl);
+    const blob = await response.blob();
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName || fileUrl.split('/').pop() || 'fichier';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.URL.revokeObjectURL(url);
+  } catch (error) {
+    console.error('Erreur lors du téléchargement:', error);
+    window.open(fileUrl, '_blank');
+  }
+};
+
+// ─── Composant pour la liste des destinataires dans le modal ──────────────────
+function RecipientList({ destinataires, title }) {
+  const [searchTerm, setSearchTerm] = useState("");
+  const [showAll, setShowAll] = useState(false);
+
+  const filteredDestinataires = searchTerm
+    ? destinataires.filter(d => 
+        d.email_adresse?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (d.prospect?.nom?.toLowerCase().includes(searchTerm.toLowerCase())) ||
+        (d.etudiant?.nom?.toLowerCase().includes(searchTerm.toLowerCase())) ||
+        (d.diplome?.nom?.toLowerCase().includes(searchTerm.toLowerCase()))
+      )
+    : destinataires;
+
+  const displayDestinataires = showAll ? filteredDestinataires : filteredDestinataires.slice(0, 3);
+  const hasMore = filteredDestinataires.length > 3;
+
+  const getTypeBadgeStyle = (type) => {
+    switch(type) {
+      case 'prospect': return { background: "#FEF3C7", color: "#D97706" };
+      case 'etudiant': return { background: "#DCFCE7", color: "#166534" };
+      case 'diplome': return { background: "#E0E7FF", color: "#4338CA" };
+      default: return { background: "#F1F5F9", color: "#64748B" };
+    }
+  };
+
+  const getTypeIcon = (type) => {
+    switch(type) {
+      case 'prospect': return "fa-solid fa-user-plus";
+      case 'etudiant': return "fa-solid fa-user-graduate";
+      case 'diplome': return "fa-solid fa-award";
+      default: return "fa-solid fa-envelope";
+    }
+  };
+
+  const getDisplayName = (dest) => {
+    if (dest.prospect) return dest.prospect.nom || dest.prospect.prenom || dest.email_adresse;
+    if (dest.etudiant) return dest.etudiant.nom || dest.etudiant.prenom || dest.email_adresse;
+    if (dest.diplome) return dest.diplome.nom || dest.diplome.prenom || dest.email_adresse;
+    return dest.email_adresse;
+  };
+
+  // Affichage du type avec "Attesté" au lieu de "diplome"
+  const getDisplayType = (type) => {
+    if (type === 'diplome') return 'Attesté';
+    return type;
+  };
+
+  if (destinataires.length === 0) {
+    return (
+      <div className="mm-detail-section">
+        <div className="mm-detail-section-title">
+          <i className="fa-solid fa-users" /> {title}
+        </div>
+        <div style={{ padding: "16px", textAlign: "center", color: "#94A3B8", background: "#F8FAFC", borderRadius: "12px" }}>
+          <i className="fa-regular fa-envelope" style={{ fontSize: "20px", marginBottom: "8px", display: "block" }} />
+          Aucun destinataire enregistré
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mm-detail-section">
+      <div className="mm-detail-section-title">
+        <i className="fa-solid fa-users" /> {title}
+        <span style={{ marginLeft: "8px", fontSize: "11px", background: "#e8f5fb", padding: "2px 8px", borderRadius: "20px", color: "#4aa3c7" }}>
+          {destinataires.length} contact(s)
+        </span>
+      </div>
+
+      {/* Barre de recherche */}
+      <div style={{ marginBottom: "12px", position: "relative" }}>
+        <i className="fa-solid fa-magnifying-glass" style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)", fontSize: "12px", color: "#94A3B8" }} />
+        <input
+          type="text"
+          placeholder="Rechercher par email ou nom..."
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+          style={{
+            width: "100%",
+            padding: "8px 12px 8px 36px",
+            border: "1px solid #E2E8F0",
+            borderRadius: "10px",
+            fontSize: "13px",
+            outline: "none",
+            fontFamily: "inherit",
+            transition: "all 0.2s"
+          }}
+          onFocus={(e) => e.target.style.borderColor = "#4aa3c7"}
+          onBlur={(e) => e.target.style.borderColor = "#E2E8F0"}
+        />
+        {searchTerm && (
+          <button
+            onClick={() => setSearchTerm("")}
+            style={{
+              position: "absolute",
+              right: "12px",
+              top: "50%",
+              transform: "translateY(-50%)",
+              background: "none",
+              border: "none",
+              color: "#94A3B8",
+              cursor: "pointer",
+              fontSize: "12px"
+            }}
+          >
+            <i className="fa-solid fa-xmark" />
+          </button>
+        )}
+      </div>
+
+      {/* Liste avec scrollbar si plus de 3 */}
+      <div 
+        style={{ 
+          maxHeight: showAll || filteredDestinataires.length > 3 ? "250px" : "auto",
+          overflowY: showAll || filteredDestinataires.length > 3 ? "auto" : "visible",
+          borderRadius: "10px"
+        }}
+      >
+        {filteredDestinataires.length === 0 ? (
+          <div style={{ padding: "20px", textAlign: "center", color: "#94A3B8", background: "#F8FAFC", borderRadius: "10px" }}>
+            <i className="fa-solid fa-search" /> Aucun résultat pour "{searchTerm}"
+          </div>
+        ) : (
+          displayDestinataires.map((dest, idx) => (
+            <div 
+              key={dest.id || idx}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "12px",
+                padding: "10px 12px",
+                borderBottom: idx !== displayDestinataires.length - 1 ? "1px solid #F1F5F9" : "none",
+                transition: "background 0.2s"
+              }}
+              onMouseEnter={(e) => e.currentTarget.style.background = "#F8FAFC"}
+              onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
+            >
+              <div style={{
+                width: "32px",
+                height: "32px",
+                borderRadius: "8px",
+                background: getTypeBadgeStyle(dest.type_destinataire).background,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                flexShrink: 0
+              }}>
+                <i className={getTypeIcon(dest.type_destinataire)} style={{ color: getTypeBadgeStyle(dest.type_destinataire).color, fontSize: "14px" }} />
+              </div>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: "13px", fontWeight: "500", color: "#1E293B" }}>
+                  {getDisplayName(dest)}
+                </div>
+                <div style={{ fontSize: "11px", color: "#94A3B8", display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                  <span><i className="fa-regular fa-envelope" style={{ marginRight: "4px" }} />{dest.email_adresse}</span>
+                  <span style={{ width: "4px", height: "4px", borderRadius: "50%", background: "#CBD5E1" }} />
+                  <span style={{
+                    background: getTypeBadgeStyle(dest.type_destinataire).background,
+                    color: getTypeBadgeStyle(dest.type_destinataire).color,
+                    padding: "2px 8px",
+                    borderRadius: "20px",
+                    fontSize: "10px",
+                    fontWeight: "500"
+                  }}>
+                    {getDisplayType(dest.type_destinataire)}
+                  </span>
+                  {dest.date_envoi && (
+                    <>
+                      <span style={{ width: "4px", height: "4px", borderRadius: "50%", background: "#CBD5E1" }} />
+                      <span><i className="fa-regular fa-calendar" style={{ marginRight: "4px" }} />{new Date(dest.date_envoi).toLocaleDateString("fr-FR")}</span>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Bouton Voir plus / Voir moins */}
+      {hasMore && !showAll && (
+        <button
+          onClick={() => setShowAll(true)}
+          style={{
+            marginTop: "12px",
+            padding: "8px 12px",
+            background: "white",
+            border: "1px solid #E2E8F0",
+            borderRadius: "8px",
+            fontSize: "12px",
+            color: "#4aa3c7",
+            cursor: "pointer",
+            width: "100%",
+            fontWeight: "500",
+            transition: "all 0.2s"
+          }}
+          onMouseEnter={(e) => { e.currentTarget.style.background = "#F8FAFC"; e.currentTarget.style.borderColor = "#4aa3c7"; }}
+          onMouseLeave={(e) => { e.currentTarget.style.background = "white"; e.currentTarget.style.borderColor = "#E2E8F0"; }}
+        >
+          <i className="fa-solid fa-chevron-down" style={{ marginRight: "6px" }} />
+          Voir les {filteredDestinataires.length - 3} autres destinataires
+        </button>
+      )}
+
+      {showAll && hasMore && (
+        <button
+          onClick={() => setShowAll(false)}
+          style={{
+            marginTop: "12px",
+            padding: "8px 12px",
+            background: "white",
+            border: "1px solid #E2E8F0",
+            borderRadius: "8px",
+            fontSize: "12px",
+            color: "#64748B",
+            cursor: "pointer",
+            width: "100%",
+            transition: "all 0.2s"
+          }}
+          onMouseEnter={(e) => { e.currentTarget.style.background = "#F8FAFC"; }}
+          onMouseLeave={(e) => { e.currentTarget.style.background = "white"; }}
+        >
+          <i className="fa-solid fa-chevron-up" style={{ marginRight: "6px" }} />
+          Réduire la liste
+        </button>
+      )}
+    </div>
+  );
+}
+
+// ─── Modal Détail email ────────────────────────────────────────────────────────
 function EmailDetailModal({ emailId, onClose }) {
   const [detail, setDetail] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -465,6 +689,16 @@ function EmailDetailModal({ emailId, onClose }) {
       .then((data) => { setDetail(data); setLoading(false); })
       .catch(() => setLoading(false));
   }, [emailId]);
+
+  const getFileName = (url) => {
+    if (!url) return "Fichier joint";
+    return url.split('/').pop() || "Fichier joint";
+  };
+
+  const isImageFile = (url) => {
+    if (!url) return false;
+    return url.match(/\.(jpg|jpeg|png|gif|webp|bmp)$/i);
+  };
 
   return (
     <div className="mm-overlay" onClick={onClose}>
@@ -521,14 +755,77 @@ function EmailDetailModal({ emailId, onClose }) {
                 <div className="mm-detail-body">{detail.message}</div>
               </div>
 
-              {detail.fichier && (
+              {detail.fichier_url && (
                 <div className="mm-detail-section">
-                  <div className="mm-detail-section-title"><i className="fa-solid fa-paperclip" /> Pièce jointe</div>
-                  <a href={detail.fichier} target="_blank" rel="noopener noreferrer" className="mm-detail-file">
-                    <i className="fa-solid fa-file-arrow-down" />
-                    <span>Télécharger la pièce jointe</span>
-                  </a>
+                  <div className="mm-detail-section-title">
+                    <i className="fa-solid fa-paperclip" /> Pièce jointe
+                  </div>
+                  
+                  <div style={{ marginBottom: "12px", fontSize: "13px", color: "#64748B", display: "flex", alignItems: "center", gap: "8px" }}>
+                    <i className="fa-regular fa-file" />
+                    <span>{getFileName(detail.fichier_url)}</span>
+                  </div>
+                  
+                  {isImageFile(detail.fichier_url) && (
+                    <div style={{ marginBottom: "12px", border: "1px solid #E2E8F0", borderRadius: "8px", overflow: "hidden", maxWidth: "300px" }}>
+                      <img 
+                        src={detail.fichier_url} 
+                        alt="Aperçu" 
+                        style={{ width: "100%", height: "auto", display: "block" }}
+                      />
+                    </div>
+                  )}
+                  
+                  <div style={{ display: "flex", gap: "12px", alignItems: "center", flexWrap: "wrap" }}>
+                    <button
+                      onClick={() => handleForceDownload(detail.fichier_url, getFileName(detail.fichier_url))}
+                      style={{ 
+                        background: "#4aa3c7", 
+                        color: "white", 
+                        padding: "8px 16px", 
+                        borderRadius: "8px", 
+                        border: "none",
+                        cursor: "pointer",
+                        display: "inline-flex", 
+                        alignItems: "center", 
+                        gap: "8px",
+                        fontSize: "13px",
+                        fontWeight: "500"
+                      }}
+                    >
+                      <i className="fa-solid fa-download" />
+                      <span>Télécharger</span>
+                    </button>
+                    
+                    <a 
+                      href={detail.fichier_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{ 
+                        padding: "8px 16px", 
+                        borderRadius: "8px", 
+                        textDecoration: "none", 
+                        display: "inline-flex", 
+                        alignItems: "center", 
+                        gap: "8px", 
+                        background: "#F1F5F9", 
+                        color: "#4aa3c7",
+                        fontSize: "13px",
+                        fontWeight: "500"
+                      }}
+                    >
+                      <i className="fa-solid fa-eye" />
+                      <span>Voir dans le navigateur</span>
+                    </a>
+                  </div>
                 </div>
+              )}
+
+              {detail.destinataires && detail.destinataires.length > 0 && (
+                <RecipientList 
+                  destinataires={detail.destinataires} 
+                  title="Liste des destinataires"
+                />
               )}
             </>
           )}
@@ -563,8 +860,8 @@ function ConfirmActionModal({ title, message, onConfirm, onClose }) {
   );
 }
 
-// ─── Table destinataires AVEC sauvegarde automatique ─────────────────
-function RecipientsModal({ destinataires, onClose, onSave, savedSelections }) {
+// ─── Table destinataires ─────────────────
+function RecipientsModal({ destinataires, onClose, onSave, savedSelections, groupe }) {
   const [search, setSearch] = useState("");
   const [dateFilter, setDateFilter] = useState("");
   
@@ -589,6 +886,13 @@ function RecipientsModal({ destinataires, onClose, onSave, savedSelections }) {
       (d.email || "").toLowerCase().includes(q) || 
       (d.ville || "").toLowerCase().includes(q) ||
       (d.formation || "").toLowerCase().includes(q);
+    
+    if (groupe !== "Prospects") {
+      const matchExtra = !q || 
+        (d.session || "").toLowerCase().includes(q) ||
+        (d.niveau || "").toLowerCase().includes(q);
+      if (!matchExtra) return false;
+    }
     
     let matchDate = true;
     if (dateFilter) {
@@ -618,6 +922,19 @@ function RecipientsModal({ destinataires, onClose, onSave, savedSelections }) {
   
   const toggle = (idx) => setSelected((prev) => prev.includes(idx) ? prev.filter((x) => x !== idx) : [...prev, idx]);
 
+  const getStatutBadgeStyle = (statut) => {
+    if (!statut || statut === "—") return { background: "#F1F5F9", color: "#64748B" };
+    if (statut.includes("Très intéressé") || statut.includes("🔥")) return { background: "#FEF3C7", color: "#D97706" };
+    if (statut.includes("Intéressé moyen") || statut.includes("📈")) return { background: "#E0F2FE", color: "#0284C7" };
+    if (statut.includes("Pas intéressé") || statut.includes("👀")) return { background: "#F1F5F9", color: "#64748B" };
+    if (statut.includes("Perdu") || statut.includes("❄️")) return { background: "#FEF2F2", color: "#EF4444" };
+    if (statut.includes("Étudiant")) return { background: "#D1FAE5", color: "#059669" };
+    if (statut.includes("Attesté") || statut.includes("Diplômé")) return { background: "#E0E7FF", color: "#4338CA" };
+    return { background: "#F0FDF4", color: "#16a34a" };
+  };
+
+  const showSessionNiveau = groupe !== "Prospects";
+
   return (
     <div className="mm-overlay" onClick={onClose}>
       <div className="mm-modal mm-recipients-modal" onClick={(e) => e.stopPropagation()}>
@@ -642,7 +959,9 @@ function RecipientsModal({ destinataires, onClose, onSave, savedSelections }) {
             <i className="fa-solid fa-magnifying-glass mm-search-ic" />
             <input 
               className="mm-search-input" 
-              placeholder="Rechercher par nom, email, ville ou formation..." 
+              placeholder={groupe === "Prospects" 
+                ? "Rechercher par nom, email, ville ou formation..." 
+                : "Rechercher par nom, email, ville, formation, session ou niveau..."}
               value={search} 
               onChange={(e) => setSearch(e.target.value)} 
             />
@@ -671,6 +990,8 @@ function RecipientsModal({ destinataires, onClose, onSave, savedSelections }) {
                   <th>Email</th>
                   <th>Téléphone</th>
                   <th>Formation(s)</th>
+                  {showSessionNiveau && <th>Session(s)</th>}
+                  {showSessionNiveau && <th>Niveau</th>}
                   <th>Statut</th>
                   <th>Date</th>
                 </tr>
@@ -678,6 +999,9 @@ function RecipientsModal({ destinataires, onClose, onSave, savedSelections }) {
               <tbody>
                 {filtered.map((d) => {
                   const idx = destinataires.indexOf(d);
+                  const niveauStyle = getNiveauColor(d.niveau);
+                  // Affichage du statut avec "Attesté" si le statut est "Diplômé"
+                  const displayStatut = d.statut === "Diplômé" ? "Attesté" : d.statut;
                   return (
                     <tr key={idx} className={selected.includes(idx) ? "mm-tr-sel" : ""}>
                       <td className="mm-td-cb">
@@ -690,14 +1014,29 @@ function RecipientsModal({ destinataires, onClose, onSave, savedSelections }) {
                       <td className="mm-td-gray" style={{ fontSize: "12px" }}>{d.email}</td>
                       <td className="mm-td-gray">{d.telephone || "—"}</td>
                       <td className="mm-td-gray" style={{ fontSize: "12px", maxWidth: "200px" }}>{d.formation || "—"}</td>
+                      {showSessionNiveau && (
+                        <td className="mm-td-gray" style={{ fontSize: "12px", maxWidth: "150px" }}>{d.session || "—"}</td>
+                      )}
+                      {showSessionNiveau && (
+                        <td className="mm-td-gray">
+                          {d.niveau && d.niveau !== "—" ? (
+                            <span style={{
+                              display: "inline-block",
+                              padding: "2px 8px",
+                              borderRadius: "12px",
+                              fontSize: "11px",
+                              fontWeight: "500",
+                              ...niveauStyle
+                            }}>
+                              {d.niveau}
+                            </span>
+                          ) : "—"}
+                        </td>
+                      )}
                       <td>
                         {d.statut && d.statut !== "—" && (
-                          <span className="mm-badge" style={{ 
-                            background: d.statut === "Intéressé" ? "#FEF3C7" : d.statut === "Converti" ? "#D1FAE5" : "#F0FDF4", 
-                            color: d.statut === "Intéressé" ? "#D97706" : d.statut === "Converti" ? "#059669" : "#16a34a",
-                            border: "1px solid #bbf7d0" 
-                          }}>
-                            {d.statut}
+                          <span className="mm-badge" style={getStatutBadgeStyle(d.statut)}>
+                            {displayStatut}
                           </span>
                         )}
                       </td>
@@ -725,40 +1064,36 @@ function RecipientsModal({ destinataires, onClose, onSave, savedSelections }) {
 //  PAGE PRINCIPALE
 // ═══════════════════════════════════════════════════════════════════════════════
 export default function MarketingMail() {
-  const currentUser  = authService.getCurrentUser();
-  const userNom      = currentUser ? `${currentUser.first_name || ""} ${currentUser.last_name || ""}`.trim() || currentUser.username || "Utilisateur" : "Utilisateur";
-  const userEmail    = currentUser?.email || "";
-  const userInitial  = userNom.charAt(0).toUpperCase();
+  const currentUser = authService.getCurrentUser();
+  const userNom = currentUser ? `${currentUser.first_name || ""} ${currentUser.last_name || ""}`.trim() || currentUser.username || "Utilisateur" : "Utilisateur";
+  const userEmail = currentUser?.email || "";
+  const userInitial = userNom.charAt(0).toUpperCase();
 
-  // ── Vues : "liste" | "templates" | "creer" ───────────────────────────────
-  const [view, setView]             = useState("liste");
-  const [activeTab, setActiveTab]   = useState("tous");
-  const [emails, setEmails]         = useState([]);
-  const [formations, setFormations] = useState([]);
-  const [loading, setLoading]       = useState(false);
-  const [sending, setSending]       = useState(false);
-  const [error, setError]           = useState("");
+  const [view, setView] = useState("liste");
+  const [activeTab, setActiveTab] = useState("tous");
+  const [emails, setEmails] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
 
-  // Sélection & archivage & suppression
-  const [selected, setSelected]     = useState([]);
+  const [selected, setSelected] = useState([]);
   const [showArchiveModal, setShowArchiveModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
 
-  // Filtres liste
   const [searchText, setSearchText] = useState("");
   const [dateFilter, setDateFilter] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 7;
 
-  // Détail email
   const [detailEmailId, setDetailEmailId] = useState(null);
 
-  // Formulaire
   const [form, setForm] = useState({
     send_mode: "segment",
     email_direct: "",
     groupe: "",
     formations_cibles: [],
+    sessions_cibles: [],
+    niveaux_cibles: [],
     statuts_prospects: [],
     objet: "",
     apercu: "",
@@ -766,30 +1101,180 @@ export default function MarketingMail() {
     fichier: null,
   });
 
-  // Flag pour savoir si on est en mode "Prospect Only"
   const [isProspectOnly, setIsProspectOnly] = useState(false);
-
-  // Template sélectionné — les boutons IA ne s'affichent que pour "vide"
   const [selectedTemplateId, setSelectedTemplateId] = useState("");
   
-  // États pour les formations dynamiques et statuts
   const [formationsDisponibles, setFormationsDisponibles] = useState([]);
-  const [statutsDisponibles, setStatutsDisponibles] = useState([]);
+  const [sessionsDisponibles, setSessionsDisponibles] = useState([]);
+  const [niveauxDisponibles, setNiveauxDisponibles] = useState([]);
+  const [statutsAvecComptages, setStatutsAvecComptages] = useState(STATUTS_PROSPECT_COMPLETS);
   const [loadingFormations, setLoadingFormations] = useState(false);
+  const [loadingSessions, setLoadingSessions] = useState(false);
+  const [loadingNiveaux, setLoadingNiveaux] = useState(false);
 
-  // ── États IA ─────────────────────────────────────────────────────────────
-  const [loadingApercu,  setLoadingApercu]  = useState(false);
-  const [loadingBody,    setLoadingBody]    = useState(false);
-  const [previewSugs,    setPreviewSugs]    = useState([]);   // propositions aperçu
-  const [bodySug,        setBodySug]        = useState("");   // proposition corps
+  const [loadingApercu, setLoadingApercu] = useState(false);
+  const [loadingBody, setLoadingBody] = useState(false);
+  const [previewSugs, setPreviewSugs] = useState([]);
 
-  // Destinataires (liste voir)
   const [showRecipients, setShowRecipients] = useState(false);
   const [recipientsList, setRecipientsList] = useState([]);
   const [loadingRecipients, setLoadingRecipients] = useState(false);
   const [savedSelectedRecipients, setSavedSelectedRecipients] = useState([]);
 
-  // ── Génération IA : texte d'aperçu ───────────────────────────────────────
+  // ─── Fonctions API ──────────────────────────────────────────────────────────
+  const fetchSessionsByFormations = useCallback(async (formationIds, type = "etudiants") => {
+    if (!formationIds || formationIds.length === 0) return [];
+    try {
+      let url = '/marketing-mail/sessions/';
+      if (type === "diplomes") {
+        url = '/marketing-mail/sessions/diplomes/';
+      }
+      const response = await api.get(url, { 
+        params: { formation_ids: formationIds.join(',') } 
+      });
+      return response.data;
+    } catch (err) {
+      console.error("Erreur chargement sessions:", err);
+      return [];
+    }
+  }, []);
+
+  // ─── Cache functions ────────────────────────────────────────────────────────
+  const loadStatutsFromCache = useCallback((formationsKey) => {
+    try {
+      const cached = localStorage.getItem(STATUTS_CACHE_KEY);
+      if (cached) {
+        const { data, timestamp, formationsKey: cachedKey } = JSON.parse(cached);
+        if (cachedKey === formationsKey && (Date.now() - timestamp) < CACHE_DURATION) {
+          setStatutsAvecComptages(data);
+          return true;
+        }
+      }
+    } catch (e) {
+      console.error("Erreur lecture cache:", e);
+    }
+    return false;
+  }, []);
+
+  const saveStatutsToCache = useCallback((data, formationsKey) => {
+    try {
+      localStorage.setItem(STATUTS_CACHE_KEY, JSON.stringify({
+        data: data,
+        formationsKey: formationsKey,
+        timestamp: Date.now()
+      }));
+    } catch (e) {
+      console.error("Erreur sauvegarde cache:", e);
+    }
+  }, []);
+
+  // ── Chargement des statuts ─────────────────────────────────────────────────
+  const loadStatutsWithCounts = useCallback(async () => {
+    if (!isProspectOnly && form.groupe !== "Prospects") {
+      setStatutsAvecComptages(STATUTS_PROSPECT_COMPLETS);
+      return;
+    }
+
+    const formationsKey = JSON.stringify(form.formations_cibles || []);
+    
+    if (loadStatutsFromCache(formationsKey)) {
+      return;
+    }
+
+    setStatutsAvecComptages(STATUTS_PROSPECT_COMPLETS);
+    
+    setTimeout(async () => {
+      try {
+        const statutsData = await fetchStatutsDisponibles("prospects", form.formations_cibles || []);
+        const countsMap = {};
+        statutsData.forEach(item => {
+          countsMap[item.value] = item.nombre;
+        });
+        const updatedStatuts = STATUTS_PROSPECT_COMPLETS.map(s => ({
+          ...s,
+          nombre: countsMap[s.value] || 0
+        }));
+        setStatutsAvecComptages(updatedStatuts);
+        saveStatutsToCache(updatedStatuts, formationsKey);
+      } catch (err) {
+        console.error("Erreur chargement statuts:", err);
+      }
+    }, 50);
+  }, [form.groupe, form.formations_cibles, isProspectOnly, loadStatutsFromCache, saveStatutsToCache]);
+
+  // ── Chargement des sessions ────────────────────────────────────────────────
+  const loadSessions = useCallback(async () => {
+    const formationsIds = form.formations_cibles || [];
+    const isDiplomes = form.groupe === "Diplômés";
+    
+    if ((form.groupe !== "Étudiants" && !isDiplomes) || formationsIds.length === 0) {
+      setSessionsDisponibles([]);
+      return;
+    }
+
+    setLoadingSessions(true);
+    try {
+      const type = isDiplomes ? "diplomes" : "etudiants";
+      const sessions = await fetchSessionsByFormations(formationsIds, type);
+      setSessionsDisponibles(sessions);
+      
+      const existingSessionIds = sessions.map(s => s.id);
+      const newSelectedSessions = form.sessions_cibles.filter(id => existingSessionIds.includes(id));
+      if (newSelectedSessions.length !== form.sessions_cibles.length) {
+        setForm(prev => ({ ...prev, sessions_cibles: newSelectedSessions }));
+      }
+    } catch (err) {
+      console.error("Erreur:", err);
+      setSessionsDisponibles([]);
+    } finally {
+      setLoadingSessions(false);
+    }
+  }, [form.groupe, form.formations_cibles, form.sessions_cibles, fetchSessionsByFormations]);
+
+  // ── Chargement des niveaux ─────────────────────────────────────────────────
+  const loadNiveaux = useCallback(async () => {
+    const formationsIds = form.formations_cibles || [];
+    const isDiplomes = form.groupe === "Diplômés";
+    
+    if ((form.groupe !== "Étudiants" && !isDiplomes) || formationsIds.length === 0) {
+      setNiveauxDisponibles([]);
+      return;
+    }
+
+    setLoadingNiveaux(true);
+    try {
+      const type = isDiplomes ? "diplomes" : "etudiants";
+      const sessions = await fetchSessionsByFormations(formationsIds, type);
+      
+      const niveauxUniques = [...new Set(sessions.map(s => s.niveau).filter(n => n))];
+      
+      const niveauxList = niveauxUniques.map(niveau => {
+        let label = niveau;
+        let order = 3;
+        if (niveau === "Débutant") { label = "Débutant"; order = 1; }
+        else if (niveau === "Intermédiaire") { label = "Intermédiaire"; order = 2; }
+        else if (niveau === "Avancé") { label = "Avancé"; order = 3; }
+        return { value: niveau, label: label, order: order };
+      });
+      
+      niveauxList.sort((a, b) => a.order - b.order);
+      
+      setNiveauxDisponibles(niveauxList);
+      
+      const existingNiveaux = niveauxList.map(n => n.value);
+      const newSelectedNiveaux = form.niveaux_cibles.filter(n => existingNiveaux.includes(n));
+      if (newSelectedNiveaux.length !== form.niveaux_cibles.length) {
+        setForm(prev => ({ ...prev, niveaux_cibles: newSelectedNiveaux }));
+      }
+    } catch (err) {
+      console.error("Erreur chargement niveaux:", err);
+      setNiveauxDisponibles([]);
+    } finally {
+      setLoadingNiveaux(false);
+    }
+  }, [form.groupe, form.formations_cibles, form.niveaux_cibles, fetchSessionsByFormations]);
+
+  // ── Génération IA ──────────────────────────────────────────────────────────
   const generateApercu = async () => {
     if (!form.objet || form.objet.trim() === "") {
       setError("Veuillez d'abord remplir l'objet pour générer l'aperçu.");
@@ -803,7 +1288,6 @@ export default function MarketingMail() {
       let payload;
 
       if (form.send_mode === "segment" && groupeActuel) {
-        // Mode segment : on envoie le contexte complet
         const cibleLabel =
           groupeActuel === "Prospects" ? "prospect" :
           groupeActuel === "Étudiants" ? "étudiant" : "diplômé";
@@ -812,14 +1296,22 @@ export default function MarketingMail() {
           .map(f => f.intitule)
           .join(", ") || "formation professionnelle";
 
+        const sessionNom = sessionsDisponibles
+          .filter(s => form.sessions_cibles.includes(s.id))
+          .map(s => s.intitule)
+          .join(", ") || "";
+
+        const niveauNom = form.niveaux_cibles.join(", ") || "";
+
         payload = {
           mode: "segment",
           cible: cibleLabel,
           formation: formationNom,
           objet: form.objet,
+          session: sessionNom,
+          niveau: niveauNom,
         };
       } else {
-        // Mode direct ou pas de groupe
         payload = {
           mode: "individual",
           objet: form.objet,
@@ -840,7 +1332,6 @@ export default function MarketingMail() {
     }
   };
 
-  // ── Génération IA : corps du message ─────────────────────────────────────
   const generateMessage = async () => {
     if (!form.objet || form.objet.trim() === "") {
       setError("Veuillez d'abord remplir l'objet pour générer le message.");
@@ -852,7 +1343,6 @@ export default function MarketingMail() {
     }
     setError("");
     setLoadingBody(true);
-    setBodySug("");
     try {
       const groupeActuel = isProspectOnly ? "Prospects" : form.groupe;
       let payload;
@@ -866,12 +1356,21 @@ export default function MarketingMail() {
           .map(f => f.intitule)
           .join(", ") || "formation professionnelle";
 
+        const sessionNom = sessionsDisponibles
+          .filter(s => form.sessions_cibles.includes(s.id))
+          .map(s => s.intitule)
+          .join(", ") || "";
+
+        const niveauNom = form.niveaux_cibles.join(", ") || "";
+
         payload = {
           mode: "segment",
           cible: cibleLabel,
           formation: formationNom,
           objet: form.objet,
           preview: form.apercu,
+          session: sessionNom,
+          niveau: niveauNom,
         };
       } else {
         payload = {
@@ -884,8 +1383,6 @@ export default function MarketingMail() {
       const data = await generateBodyAI(payload);
       const bodyText = data?.body || "";
       if (bodyText) {
-        setBodySug(bodyText);
-        // Applique directement le corps généré dans le formulaire
         setForm(prev => ({ ...prev, message: bodyText }));
       } else {
         setError("L'IA n'a pas pu générer le corps. Vérifiez l'objet et l'aperçu.");
@@ -897,7 +1394,7 @@ export default function MarketingMail() {
     }
   };
 
-  // ── Chargement des formations par type ───────────────────────────────────────
+  // ── Chargement des formations ──────────────────────────────────────────────
   const fetchFormationsByType = useCallback(async (groupe) => {
     if (!groupe) {
       setFormationsDisponibles([]);
@@ -931,30 +1428,7 @@ export default function MarketingMail() {
     }
   }, [form.formations_cibles]);
 
-  // ── Chargement des statuts disponibles ───────────────────────────────────
-  const fetchStatutsDisponiblesByFormations = useCallback(async (groupe, formationsIds) => {
-    if (groupe !== "Prospects") {
-      setStatutsDisponibles([]);
-      return;
-    }
-    
-    try {
-      const type = "prospects";
-      const statutsData = await fetchStatutsDisponibles(type, formationsIds);
-      setStatutsDisponibles(statutsData);
-      
-      const availableValues = statutsData.filter(s => s.nombre > 0).map(s => s.value);
-      const newStatuts = form.statuts_prospects.filter(s => availableValues.includes(s));
-      if (newStatuts.length !== form.statuts_prospects.length) {
-        setForm(prev => ({ ...prev, statuts_prospects: newStatuts }));
-      }
-    } catch (err) {
-      console.error("Erreur chargement statuts:", err);
-      setStatutsDisponibles([]);
-    }
-  }, [form.statuts_prospects]);
-
-  // ── Chargement emails ─────────────────────────────────────────────────────
+  // ── Chargement emails ──────────────────────────────────────────────────────
   const chargerEmails = useCallback(async () => {
     setLoading(true);
     setError("");
@@ -981,9 +1455,12 @@ export default function MarketingMail() {
     } finally { setLoading(false); }
   }, [activeTab, searchText, dateFilter]);
 
+  // ── Effets ─────────────────────────────────────────────────────────────────
   useEffect(() => { chargerEmails(); }, [chargerEmails]);
+  useEffect(() => { loadStatutsWithCounts(); }, [loadStatutsWithCounts]);
+  useEffect(() => { loadSessions(); }, [loadSessions]);
+  useEffect(() => { loadNiveaux(); }, [loadNiveaux]);
 
-  // Charger les formations quand le groupe change
   useEffect(() => {
     if (form.groupe && !isProspectOnly) {
       fetchFormationsByType(form.groupe);
@@ -994,17 +1471,7 @@ export default function MarketingMail() {
     }
   }, [form.groupe, isProspectOnly, fetchFormationsByType]);
 
-  // Charger les statuts quand les formations changent
-  useEffect(() => {
-    const groupeActuel = isProspectOnly ? "Prospects" : form.groupe;
-    if (groupeActuel === "Prospects") {
-      fetchStatutsDisponiblesByFormations(groupeActuel, form.formations_cibles);
-    } else {
-      setStatutsDisponibles([]);
-    }
-  }, [form.formations_cibles, form.groupe, isProspectOnly, fetchStatutsDisponiblesByFormations]);
-
-  // ── Chargement automatique des destinataires quand les filtres changent ──────
+  // ── Chargement automatique des destinataires ───────────────────────────────
   useEffect(() => {
     if (form.send_mode === "segment" && (form.groupe || isProspectOnly)) {
       const chargerDestinatairesAuto = async () => {
@@ -1013,85 +1480,90 @@ export default function MarketingMail() {
         
         try {
           const formationsIds = form.formations_cibles.map((id) => Number(id));
+          const sessionsIds = form.sessions_cibles.map((id) => Number(id));
+          const niveaux = form.niveaux_cibles || [];
+          
           const payload = {
             groupe: groupeActuel,
             formations_cibles: formationsIds,
-            statuts_prospects: form.statuts_prospects || [],
+            sessions_cibles: sessionsIds,
+            statuts_prospects: (groupeActuel === "Étudiants" || groupeActuel === "Diplômés") ? niveaux : form.statuts_prospects,
             sources_prospects: [],
           };
           const res = await estimerDestinataires(payload);
-          if (res && res.destinataires && res.destinataires.length > 0) {
+          if (res && res.destinataires) {
             setRecipientsList(res.destinataires);
             setSavedSelectedRecipients(res.destinataires);
           } else {
             setSavedSelectedRecipients([]);
           }
         } catch (err) {
-          console.error("Erreur chargement auto des destinataires:", err);
+          console.error("Erreur chargement destinataires:", err);
           setSavedSelectedRecipients([]);
         }
       };
       
       chargerDestinatairesAuto();
     }
-  }, [form.send_mode, form.groupe, isProspectOnly, form.formations_cibles, form.statuts_prospects]);
+  }, [form.send_mode, form.groupe, isProspectOnly, form.formations_cibles, form.sessions_cibles, form.niveaux_cibles, form.statuts_prospects]);
 
   // ── Pagination ──
-  const totalPages      = Math.ceil(emails.length / itemsPerPage);
+  const totalPages = Math.ceil(emails.length / itemsPerPage);
   const paginatedEmails = emails.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
-  const allSelected     = paginatedEmails.length > 0 && paginatedEmails.every((e) => selected.includes(e.id));
+  const allSelected = paginatedEmails.length > 0 && paginatedEmails.every((e) => selected.includes(e.id));
 
   const toggleSelect = (id) => setSelected((prev) => prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]);
 
   const switchTab = (tabId) => {
-    setActiveTab(tabId); 
-    setSelected([]); 
+    setActiveTab(tabId);
+    setSelected([]);
     setCurrentPage(1);
-    setSearchText(""); 
+    setSearchText("");
     setDateFilter("");
   };
 
-  // ── Archivage ──
   const handleArchive = async () => {
     try {
       await archiverEmails(selected);
-      setSelected([]); 
-      setShowArchiveModal(false); 
+      setSelected([]);
+      setShowArchiveModal(false);
       chargerEmails();
-    } catch { 
-      setError("Erreur lors de l'archivage."); 
+    } catch {
+      setError("Erreur lors de l'archivage.");
     }
   };
 
-  // ── Suppression ──
   const handleDelete = async () => {
     try {
       await supprimerEmails(selected);
-      setSelected([]); 
-      setShowDeleteModal(false); 
+      setSelected([]);
+      setShowDeleteModal(false);
       chargerEmails();
-    } catch { 
-      setError("Erreur lors de la suppression."); 
+    } catch {
+      setError("Erreur lors de la suppression.");
     }
   };
 
-  // ── Voir la liste des destinataires ──────────────────────────────────────
   const voirDestinataires = async () => {
     const groupeActuel = isProspectOnly ? "Prospects" : form.groupe;
     
-    if (!groupeActuel) { 
-      setError("Veuillez d'abord sélectionner un public."); 
-      return; 
+    if (!groupeActuel) {
+      setError("Veuillez d'abord sélectionner un public.");
+      return;
     }
     
     setLoadingRecipients(true);
     setError("");
     try {
       const formationsIds = form.formations_cibles.map((id) => Number(id));
+      const sessionsIds = form.sessions_cibles.map((id) => Number(id));
+      const niveaux = form.niveaux_cibles || [];
+      
       const payload = {
         groupe: groupeActuel,
         formations_cibles: formationsIds,
-        statuts_prospects: form.statuts_prospects || [],
+        sessions_cibles: sessionsIds,
+        statuts_prospects: (groupeActuel === "Étudiants" || groupeActuel === "Diplômés") ? niveaux : form.statuts_prospects,
         sources_prospects: [],
       };
       
@@ -1106,31 +1578,29 @@ export default function MarketingMail() {
       setShowRecipients(true);
     } catch (err) {
       console.error("Erreur:", err);
-      setError("Erreur lors du chargement des destinataires. Vérifiez vos critères.");
+      setError("Erreur lors du chargement des destinataires.");
       setRecipientsList([]);
-    } finally { 
-      setLoadingRecipients(false); 
+    } finally {
+      setLoadingRecipients(false);
     }
   };
 
-  // ── Sauvegarde des sélections ───────────────────────────────────────────
   const handleSaveRecipientsSelection = (selectedContacts) => {
     setSavedSelectedRecipients(selectedContacts);
     setError("");
   };
 
-  // ── Envoi ──
   const handleEnvoyer = async () => {
-    if (!form.objet.trim())   { setError("L'objet est obligatoire."); return; }
+    if (!form.objet.trim()) { setError("L'objet est obligatoire."); return; }
     if (!form.message.trim()) { setError("Le message est obligatoire."); return; }
     if (form.send_mode === "direct" && !form.email_direct.trim()) { setError("L'adresse email est obligatoire."); return; }
     
     if (form.send_mode === "segment" && savedSelectedRecipients.length === 0) {
-      setError("Aucun destinataire trouvé pour ces critères. Vérifiez vos filtres.");
+      setError("Aucun destinataire trouvé pour ces critères.");
       return;
     }
 
-    setSending(true); 
+    setSending(true);
     setError("");
     try {
       const formDataToSend = new FormData();
@@ -1149,6 +1619,8 @@ export default function MarketingMail() {
         formDataToSend.append("emails_selected", JSON.stringify(selectedEmails));
         
         formDataToSend.append("formations_cibles", JSON.stringify(form.formations_cibles.map((id) => Number(id))));
+        formDataToSend.append("sessions_cibles", JSON.stringify(form.sessions_cibles.map((id) => Number(id))));
+        formDataToSend.append("niveaux_cibles", JSON.stringify(form.niveaux_cibles || []));
         formDataToSend.append("statuts_prospects", JSON.stringify(form.statuts_prospects || []));
         formDataToSend.append("sources_prospects", JSON.stringify([]));
       }
@@ -1156,7 +1628,19 @@ export default function MarketingMail() {
 
       await envoyerEmail(formDataToSend);
       
-      setForm({ send_mode: "segment", email_direct: "", groupe: "", formations_cibles: [], statuts_prospects: [], objet: "", apercu: "", message: "", fichier: null });
+      setForm({
+        send_mode: "segment",
+        email_direct: "",
+        groupe: "",
+        formations_cibles: [],
+        sessions_cibles: [],
+        niveaux_cibles: [],
+        statuts_prospects: [],
+        objet: "",
+        apercu: "",
+        message: "",
+        fichier: null,
+      });
       setIsProspectOnly(false);
       setSavedSelectedRecipients([]);
       setShowRecipients(false);
@@ -1182,8 +1666,14 @@ export default function MarketingMail() {
   const groupeColor = (g) => {
     if (g === "Prospects") return "#f59e0b";
     if (g === "Étudiants") return "#22c55e";
-    if (g === "Diplômés")  return "#6366f1";
+    if (g === "Diplômés") return "#6366f1";
     return "#94A3B8";
+  };
+
+  // Fonction pour afficher le libellé du groupe (Attestés au lieu de Diplômés)
+  const getGroupeDisplay = (g) => {
+    if (g === "Diplômés") return "Attestés";
+    return g;
   };
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -1215,18 +1705,20 @@ export default function MarketingMail() {
                 key={tpl.id}
                 className="mm-template-card"
                 onClick={() => {
-                  const newFormState = { 
-                    ...form, 
-                    objet: tpl.objet, 
-                    apercu: tpl.apercu, 
-                    message: tpl.message 
+                  const newFormState = {
+                    ...form,
+                    objet: tpl.objet,
+                    apercu: tpl.apercu,
+                    message: tpl.message,
+                    formations_cibles: [],
+                    sessions_cibles: [],
+                    niveaux_cibles: [],
+                    statuts_prospects: [],
                   };
                   
                   if (tpl.groupeFiltre) {
                     newFormState.groupe = tpl.groupeFiltre;
                     newFormState.send_mode = "segment";
-                    newFormState.formations_cibles = [];
-                    newFormState.statuts_prospects = [];
                   }
                   
                   setIsProspectOnly(tpl.isProspectOnly || false);
@@ -1261,16 +1753,25 @@ export default function MarketingMail() {
   //  VUE CRÉER
   // ═══════════════════════════════════════════════════════════════════════════
   if (view === "creer") {
-    // Boutons IA uniquement pour le template "Email vide"
     const isEmailVide = selectedTemplateId === "vide";
+    const isEtudiantOuDiplome = form.groupe === "Étudiants" || form.groupe === "Diplômés";
 
-    // Vérifier si l'objet n'est pas vide pour changer la couleur du bouton d'aperçu
     const hasObjetContent = form.objet && form.objet.trim() !== "";
     const generateApercuButtonClass = hasObjetContent ? "ce-generate-btn ce-generate-btn-active" : "ce-generate-btn";
     
-    // Vérifier si l'objet ET l'aperçu sont remplis pour changer la couleur du bouton de message
     const hasObjetAndApercuContent = (form.objet && form.objet.trim() !== "") && (form.apercu && form.apercu.trim() !== "");
     const generateMessageButtonClass = hasObjetAndApercuContent ? "ce-generate-btn ce-generate-btn-active" : "ce-generate-btn";
+
+    const hasFormationSelected = form.formations_cibles && form.formations_cibles.length > 0;
+
+    // Affichage du label de formation pour Attestés
+    const getFormationLabel = () => {
+      if (isProspectOnly) return "Formation souhaitée";
+      if (form.groupe === "Prospects") return "Formation souhaitée";
+      if (form.groupe === "Étudiants") return "Formation suivie";
+      if (form.groupe === "Diplômés") return "Attestation obtenue";
+      return "Formation";
+    };
 
     return (
       <Layout>
@@ -1312,8 +1813,17 @@ export default function MarketingMail() {
                 <select
                   className="ce-select"
                   value={form.send_mode}
-                  onChange={(e) => { 
-                    setForm({ ...form, send_mode: e.target.value, email_direct: "", groupe: "", formations_cibles: [], statuts_prospects: [] });
+                  onChange={(e) => {
+                    setForm({
+                      ...form,
+                      send_mode: e.target.value,
+                      email_direct: "",
+                      groupe: "",
+                      formations_cibles: [],
+                      sessions_cibles: [],
+                      niveaux_cibles: [],
+                      statuts_prospects: []
+                    });
                     setSavedSelectedRecipients([]);
                   }}
                 >
@@ -1345,17 +1855,24 @@ export default function MarketingMail() {
                     <div className="ce-public-grid">
                       {["Prospects", "Étudiants", "Diplômés"].map((g) => (
                         <label key={g} className={`ce-public-card ${form.groupe === g ? "ce-public-on" : ""}`}>
-                          <input 
-                            type="radio" 
-                            name="pub" 
-                            checked={form.groupe === g} 
-                            onChange={() => { 
-                              setForm({ ...form, groupe: g, formations_cibles: [], statuts_prospects: [] });
+                          <input
+                            type="radio"
+                            name="pub"
+                            checked={form.groupe === g}
+                            onChange={() => {
+                              setForm({
+                                ...form,
+                                groupe: g,
+                                formations_cibles: [],
+                                sessions_cibles: [],
+                                niveaux_cibles: [],
+                                statuts_prospects: []
+                              });
                               setSavedSelectedRecipients([]);
-                            }} 
+                            }}
                           />
                           <i className={`fa-solid ${g === "Prospects" ? "fa-user-plus" : g === "Étudiants" ? "fa-user-graduate" : "fa-award"} ce-pub-icon`} style={{ color: groupeColor(g) }} />
-                          <span>{g}</span>
+                          <span>{g === "Diplômés" ? "Attestés" : g}</span>
                         </label>
                       ))}
                     </div>
@@ -1367,46 +1884,62 @@ export default function MarketingMail() {
                         <i className="fa-solid fa-sliders" /> Affiner le public
                       </p>
 
-                      {loadingFormations ? (
-                        <div style={{ padding: "20px", textAlign: "center", color: "#94A3B8" }}>
-                          <i className="fa-solid fa-spinner fa-spin" /> Chargement des formations...
-                        </div>
-                      ) : (
-                        <ChipGroupFormations
-                          items={formationsDisponibles}
-                          selected={form.formations_cibles}
-                          onChange={(v) => { 
-                            setForm({ ...form, formations_cibles: v });
-                            setSavedSelectedRecipients([]);
-                          }}
-                          title={
-                            isProspectOnly ? "Formation souhaitée" :
-                            form.groupe === "Prospects" ? "Formation souhaitée" : 
-                            form.groupe === "Étudiants" ? "Formation suivie" : 
-                            "Diplôme obtenu"
-                          }
-                        />
+                      <ChipGroupFormations
+                        items={formationsDisponibles}
+                        selected={form.formations_cibles}
+                        onChange={(v) => {
+                          setForm({
+                            ...form,
+                            formations_cibles: v,
+                            sessions_cibles: [],
+                            niveaux_cibles: []
+                          });
+                          setSavedSelectedRecipients([]);
+                        }}
+                        title={getFormationLabel()}
+                        loading={loadingFormations}
+                      />
+
+                      {isEtudiantOuDiplome && (
+                        <>
+                          <ChipGroupSessions
+                            items={sessionsDisponibles}
+                            selected={form.sessions_cibles}
+                            onChange={(v) => {
+                              setForm({
+                                ...form,
+                                sessions_cibles: v,
+                              });
+                              setSavedSelectedRecipients([]);
+                            }}
+                            title="Session de formation"
+                            loading={loadingSessions}
+                          />
+
+                          <ChipGroupNiveaux
+                            items={niveauxDisponibles}
+                            selected={form.niveaux_cibles}
+                            onChange={(v) => {
+                              setForm({ ...form, niveaux_cibles: v });
+                              setSavedSelectedRecipients([]);
+                            }}
+                            title="Niveau de session"
+                            loading={loadingNiveaux}
+                          />
+                        </>
                       )}
 
                       {(form.groupe === "Prospects" || isProspectOnly) && (
-                        statutsDisponibles.filter(s => s.nombre > 0).length > 0 ? (
-                          <ChipGroupStatuts
-                            items={statutsDisponibles}
-                            selected={form.statuts_prospects}
-                            onChange={(v) => { 
-                              setForm({ ...form, statuts_prospects: v });
-                              setSavedSelectedRecipients([]);
-                            }}
-                            title="Statut prospect"
-                          />
-                        ) : (
-                          <div className="ce-sub-block">
-                            <label className="ce-sub-lbl">Statut prospect</label>
-                            <div style={{ padding: "12px", background: "#FEF2F2", borderRadius: "8px", color: "#EF4444", fontSize: "12px", textAlign: "center" }}>
-                              <i className="fa-solid fa-info-circle" /> Aucun statut disponible pour cette formation
-                            </div>
-                          </div>
-                        )
+                        <ChipGroupStatuts
+                          items={statutsAvecComptages}
+                          selected={form.statuts_prospects}
+                          onChange={(v) => {
+                            setForm({ ...form, statuts_prospects: v });
+                            setSavedSelectedRecipients([]);
+                          }}
+                          title="Statut IA prospect"
+                          formationSelected={hasFormationSelected}
+                        />
                       )}
 
                       <button className="ce-voir-liste-btn" onClick={voirDestinataires} disabled={loadingRecipients}>
@@ -1427,8 +1960,8 @@ export default function MarketingMail() {
 
               <div className="ce-preview-meta-box">
                 {[
-                  ["Envoyer à",    form.send_mode === "direct" ? (form.email_direct || "—") : (savedSelectedRecipients.length > 0 ? `${savedSelectedRecipients.length} contact(s)` : (isProspectOnly ? "Prospects" : (form.groupe || "—")))],
-                  ["De",           `${userNom} (${userEmail})`],
+                  ["Envoyer à", form.send_mode === "direct" ? (form.email_direct || "—") : (savedSelectedRecipients.length > 0 ? `${savedSelectedRecipients.length} contact(s)` : (isProspectOnly ? "Prospects" : (form.groupe === "Diplômés" ? "Attestés" : (form.groupe || "—"))))],
+                  ["De", `${userNom} (${userEmail})`],
                 ].map(([k, v]) => (
                   <div key={k} className="ce-meta-row">
                     <span className="ce-meta-key">{k} :</span>
@@ -1455,7 +1988,9 @@ export default function MarketingMail() {
                   </div>
                 )}
                 <div className="ce-email-footer">
-                  <a href="#">Se désabonner</a> · <a href="#">Gérer les préférences</a>
+                  <button type="button" style={{ background: "none", border: "none", padding: 0, color: "inherit", textDecoration: "underline", cursor: "pointer", font: "inherit" }}>Se désabonner</button>
+                  {' · '}
+                  <button type="button" style={{ background: "none", border: "none", padding: 0, color: "inherit", textDecoration: "underline", cursor: "pointer", font: "inherit" }}>Gérer les préférences</button>
                 </div>
               </div>
 
@@ -1486,11 +2021,19 @@ export default function MarketingMail() {
                     value={form.apercu}
                     onChange={(e) => { setForm({ ...form, apercu: e.target.value }); setPreviewSugs([]); }}
                   />
-                  {/* ── Propositions aperçu (email vide seulement) ───── */}
                   {isEmailVide && previewSugs.length > 0 && (
                     <div style={{ marginTop: "8px" }}>
-                      <div style={{ fontSize: "11px", color: "#64748B", marginBottom: "5px", display: "flex", alignItems: "center", gap: "5px" }}>
-                        <i className="fa-solid fa-lightbulb" style={{ color: "#f59e0b" }} /> Suggestions :
+                      <div style={{ fontSize: "11px", color: "#64748B", marginBottom: "5px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                        <span style={{ display: "flex", alignItems: "center", gap: "5px" }}>
+                          <i className="fa-solid fa-lightbulb" style={{ color: "#f59e0b" }} /> Suggestions :
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setPreviewSugs([])}
+                          style={{ background: "none", border: "none", color: "#94A3B8", cursor: "pointer", fontSize: "11px", display: "flex", alignItems: "center", gap: "4px" }}
+                        >
+                          <i className="fa-solid fa-xmark" /> Fermer les suggestions
+                        </button>
                       </div>
                       <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
                         {previewSugs.map((s, i) => (
@@ -1507,54 +2050,37 @@ export default function MarketingMail() {
                             <div style={{ display: "flex", gap: "4px", flexShrink: 0 }}>
                               <button
                                 type="button"
-                                onClick={() => { 
-                                  setForm(prev => ({ ...prev, apercu: s })); 
-                                  setPreviewSugs([]); 
+                                onClick={() => {
+                                  setForm(prev => ({ ...prev, apercu: s }));
+                                  setPreviewSugs([]);
                                 }}
                                 title="Insérer cette proposition"
                                 style={{
                                   padding: "4px 8px", fontSize: "11px", borderRadius: "4px",
                                   border: "1px solid #4aa3c7", background: "#ffffff",
-                                  color: "#4aa3c7", cursor: "pointer", transition: "all 0.15s",
-                                  fontWeight: "500"
+                                  color: "#4aa3c7", cursor: "pointer"
                                 }}
-                                onMouseEnter={e => { e.currentTarget.style.background = "#4aa3c7"; e.currentTarget.style.color = "#ffffff"; }}
-                                onMouseLeave={e => { e.currentTarget.style.background = "#ffffff"; e.currentTarget.style.color = "#4aa3c7"; }}
                               >
                                 <i className="fa-solid fa-arrow-right" style={{ marginRight: "4px" }} />
                                 Insérer
                               </button>
                               <button
                                 type="button"
-                                onClick={() => generateApercu()}
-                                title="Générer d'autres propositions"
+                                onClick={generateApercu}
                                 disabled={loadingApercu}
+                                title="Générer d'autres propositions"
                                 style={{
-                                  padding: "4px 6px", fontSize: "11px", borderRadius: "4px",
-                                  border: "1px solid #f59e0b", background: "#ffffff",
-                                  color: "#f59e0b", cursor: "pointer", transition: "all 0.15s",
-                                  fontWeight: "bold", minWidth: "32px"
+                                  padding: "4px 8px", fontSize: "11px", borderRadius: "4px",
+                                  border: "1px solid #4aa3c7", background: "#4aa3c7",
+                                  color: "#ffffff", cursor: "pointer", fontWeight: "bold"
                                 }}
-                                onMouseEnter={e => { e.currentTarget.style.background = "#f59e0b"; e.currentTarget.style.color = "#ffffff"; }}
-                                onMouseLeave={e => { e.currentTarget.style.background = "#ffffff"; e.currentTarget.style.color = "#f59e0b"; }}
                               >
-                                {loadingApercu ? (
-                                  <i className="fa-solid fa-spinner fa-spin" />
-                                ) : (
-                                  <i className="fa-solid fa-plus" />
-                                )}
+                                {loadingApercu ? <i className="fa-solid fa-spinner fa-spin" /> : <i className="fa-solid fa-plus" />}
                               </button>
                             </div>
                           </div>
                         ))}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setPreviewSugs([])}
-                        style={{ marginTop: "6px", background: "none", border: "none", color: "#94A3B8", fontSize: "11px", cursor: "pointer" }}
-                      >
-                        <i className="fa-solid fa-xmark" /> Fermer les suggestions
-                      </button>
                     </div>
                   )}
                 </div>
@@ -1577,16 +2103,10 @@ export default function MarketingMail() {
                   <textarea
                     className="ce-textarea"
                     rows={8}
-                    placeholder={"Bonjour,\n\nVotre message ici..."}
+                    placeholder="Bonjour,Votre message ici..."
                     value={form.message}
                     onChange={(e) => setForm({ ...form, message: e.target.value })}
                   />
-                  {/* ── Spinner corps (email vide seulement) ─────────── */}
-                  {isEmailVide && loadingBody && (
-                    <div style={{ marginTop: "8px", padding: "10px 14px", background: "#EBF7FD", borderRadius: "7px", fontSize: "12px", color: "#0E7490", display: "flex", alignItems: "center", gap: "8px" }}>
-                      <i className="fa-solid fa-spinner fa-spin" /> L'IA rédige votre email...
-                    </div>
-                  )}
                 </div>
                 <div>
                   <label className="ce-lbl">Pièce jointe</label>
@@ -1619,6 +2139,7 @@ export default function MarketingMail() {
               onClose={() => setShowRecipients(false)}
               onSave={handleSaveRecipientsSelection}
               savedSelections={savedSelectedRecipients}
+              groupe={isProspectOnly ? "Prospects" : form.groupe}
             />
           )}
         </div>
@@ -1632,7 +2153,6 @@ export default function MarketingMail() {
   return (
     <Layout>
       <div className="mm-page">
-
         <div className="mm-header">
           <div>
             <h1 className="mm-title">
@@ -1652,7 +2172,6 @@ export default function MarketingMail() {
         )}
 
         <div className="mm-card">
-
           <div className="mm-tabs">
             {TABS.map((tab) => (
               <button key={tab.id} className={`mm-tab ${activeTab === tab.id ? "mm-tab-on" : ""}`} onClick={() => switchTab(tab.id)}>
@@ -1672,31 +2191,13 @@ export default function MarketingMail() {
               </div>
               <DateFilter dateValue={dateFilter} setDateValue={setDateFilter} />
             </div>
-            {/* Boutons pour l'onglet Archivé - seulement Supprimer */}
-            {selected.length > 0 && activeTab === "archive" && (
+            {selected.length > 0 && (
               <div style={{ display: "flex", gap: "8px" }}>
-                <button className="mm-delete-btn" onClick={() => setShowDeleteModal(true)} style={{ background: "#EF4444", color: "white", border: "none", padding: "8px 16px", borderRadius: "8px", cursor: "pointer", fontSize: "13px", fontWeight: "500" }}>
-                  <i className="fa-solid fa-trash-can" /> Supprimer ({selected.length})
-                </button>
-              </div>
-            )}
-            {/* Boutons pour l'onglet "Une seule adresse" - Archiver et Supprimer */}
-            {selected.length > 0 && activeTab === "direct" && (
-              <div style={{ display: "flex", gap: "8px" }}>
-                <button className="mm-archive-btn" onClick={() => setShowArchiveModal(true)}>
-                  <i className="fa-solid fa-box-archive" /> Archiver ({selected.length})
-                </button>
-                <button className="mm-delete-btn" onClick={() => setShowDeleteModal(true)} style={{ background: "#EF4444", color: "white", border: "none", padding: "8px 16px", borderRadius: "8px", cursor: "pointer", fontSize: "13px", fontWeight: "500" }}>
-                  <i className="fa-solid fa-trash-can" /> Supprimer ({selected.length})
-                </button>
-              </div>
-            )}
-            {/* Boutons pour les autres onglets (Prospects, Étudiants, Diplômés, Tous) - Archiver et Supprimer */}
-            {selected.length > 0 && activeTab !== "archive" && activeTab !== "direct" && (
-              <div style={{ display: "flex", gap: "8px" }}>
-                <button className="mm-archive-btn" onClick={() => setShowArchiveModal(true)}>
-                  <i className="fa-solid fa-box-archive" /> Archiver ({selected.length})
-                </button>
+                {activeTab !== "archive" && (
+                  <button className="mm-archive-btn" onClick={() => setShowArchiveModal(true)}>
+                    <i className="fa-solid fa-box-archive" /> Archiver ({selected.length})
+                  </button>
+                )}
                 <button className="mm-delete-btn" onClick={() => setShowDeleteModal(true)} style={{ background: "#EF4444", color: "white", border: "none", padding: "8px 16px", borderRadius: "8px", cursor: "pointer", fontSize: "13px", fontWeight: "500" }}>
                   <i className="fa-solid fa-trash-can" /> Supprimer ({selected.length})
                 </button>
@@ -1713,104 +2214,110 @@ export default function MarketingMail() {
               <table className="mm-table">
                 <thead>
                   <tr>
-                  <th className="mm-th-cb">
-                    <span className={`mm-cb ${allSelected ? "mm-cb-on" : ""}`} onClick={() => setSelected(allSelected ? [] : paginatedEmails.map((e) => e.id))}>
-                      {allSelected && <i className="fa-solid fa-check" />}
-                    </span>
-                  </th>
-                  <th>Nom de l'e-mail</th>
-                  <th>Envoyé par</th>
-                  <th>Groupe cible</th>
-                  <th>Destinataires</th>
-                  <th>Date</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {paginatedEmails.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="mm-empty">
-                      <i className="fa-regular fa-folder-open" />
-                      <p>Aucun e-mail trouvé</p>
-                    </td>
-                  </tr>
-                ) : paginatedEmails.map((email) => (
-                  <tr key={email.id} className={selected.includes(email.id) ? "mm-tr-sel" : ""}>
-                    <td className="mm-td-cb">
-                      <span className={`mm-cb ${selected.includes(email.id) ? "mm-cb-on" : ""}`} onClick={() => toggleSelect(email.id)}>
-                        {selected.includes(email.id) && <i className="fa-solid fa-check" />}
+                    <th className="mm-th-cb">
+                      <span className={`mm-cb ${allSelected ? "mm-cb-on" : ""}`} onClick={() => setSelected(allSelected ? [] : paginatedEmails.map((e) => e.id))}>
+                        {allSelected && <i className="fa-solid fa-check" />}
                       </span>
-                    </td>
-                    <td>
-                      <span className="mm-email-name">
-                        <span className="mm-email-dot" />
-                        {email.objet}
-                      </span>
-                    </td>
-                    <td className="mm-td-gray">{email.envoye_par_email}</td>
-                    <td>
-                      {email.email_direct ? (
-                        <span className="mm-badge" style={{ background: "#e8f5fb", color: "#4aa3c7", borderColor: "#4aa3c7" }}>
-                          <i className="fa-solid fa-at" style={{ marginRight: "4px" }} /> Envoi direct
-                        </span>
-                      ) : (
-                        <span className="mm-badge" data-g={email.groupe}>{email.groupe_display}</span>
-                      )}
-                    </td>
-                    <td className="mm-td-num">{(email.nombre_destinataires || 0).toLocaleString()}</td>
-                    <td className="mm-td-gray">{email.date}</td>
-                    <td>
-                      <button className="mm-voir-btn" onClick={() => setDetailEmailId(email.id)}>
-                        <i className="fa-solid fa-eye" /> Voir détail
-                      </button>
-                    </td>
+                    </th>
+                    <th>Nom de l'e-mail</th>
+                    <th>Envoyé par</th>
+                    <th>Groupe cible</th>
+                    <th>Destinataires</th>
+                    <th>Date</th>
+                    <th>Action</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {paginatedEmails.length === 0 ? (
+                    <tr>
+                      <td colSpan="7" className="mm-empty">
+                        <i className="fa-regular fa-folder-open" />
+                        <p>Aucun e-mail trouvé</p>
+                      </td>
+                    </tr>
+                  ) : (
+                    paginatedEmails.map((email) => {
+                      // Affichage du groupe avec "Attestés" au lieu de "Diplômés"
+                      const displayGroupe = email.groupe_display === "Diplômés" ? "Attestés" : email.groupe_display;
+                      return (
+                        <tr key={email.id} className={selected.includes(email.id) ? "mm-tr-sel" : ""}>
+                          <td className="mm-td-cb">
+                            <span className={`mm-cb ${selected.includes(email.id) ? "mm-cb-on" : ""}`} onClick={() => toggleSelect(email.id)}>
+                              {selected.includes(email.id) && <i className="fa-solid fa-check" />}
+                            </span>
+                          </td>
+                          <td>
+                            <span className="mm-email-name">
+                              <span className="mm-email-dot" />
+                              {email.objet}
+                            </span>
+                          </td>
+                          <td className="mm-td-gray">{email.envoye_par_email}</td>
+                          <td>
+                            {email.email_direct ? (
+                              <span className="mm-badge" style={{ background: "#e8f5fb", color: "#4aa3c7" }}>
+                                <i className="fa-solid fa-at" style={{ marginRight: "4px" }} /> Envoi direct
+                              </span>
+                            ) : (
+                              <span className="mm-badge" data-g={email.groupe}>{displayGroupe}</span>
+                            )}
+                          </td>
+                          <td className="mm-td-num">{(email.nombre_destinataires || 0).toLocaleString()}</td>
+                          <td className="mm-td-gray">{email.date}</td>
+                          <td>
+                            <button className="mm-voir-btn" onClick={() => setDetailEmailId(email.id)}>
+                              <i className="fa-solid fa-eye" /> Voir détail
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            )}
+          </div>
+
+          {totalPages > 1 && (
+            <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: "8px", padding: "16px 20px", borderTop: "1px solid #F1F5F9" }}>
+              <button onClick={() => setCurrentPage((p) => Math.max(1, p - 1))} disabled={currentPage === 1} className="mm-page-btn" style={{ opacity: currentPage === 1 ? 0.4 : 1 }}>
+                <i className="fa-solid fa-chevron-left" />
+              </button>
+              <span style={{ fontSize: "13px", color: "#64748B" }}>Page {currentPage} sur {totalPages}</span>
+              <button onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages} className="mm-page-btn" style={{ opacity: currentPage === totalPages ? 0.4 : 1 }}>
+                <i className="fa-solid fa-chevron-right" />
+              </button>
+            </div>
           )}
         </div>
 
-        {totalPages > 1 && (
-          <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: "8px", padding: "16px 20px", borderTop: "1px solid #F1F5F9" }}>
-            <button onClick={() => setCurrentPage((p) => Math.max(1, p - 1))} disabled={currentPage === 1} className="mm-page-btn" style={{ opacity: currentPage === 1 ? 0.4 : 1 }}>
-              <i className="fa-solid fa-chevron-left" />
-            </button>
-            <span style={{ fontSize: "13px", color: "#64748B" }}>Page {currentPage} sur {totalPages}</span>
-            <button onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages} className="mm-page-btn" style={{ opacity: currentPage === totalPages ? 0.4 : 1 }}>
-              <i className="fa-solid fa-chevron-right" />
-            </button>
-          </div>
-        )}
-      </div>
-
-      {showArchiveModal && (
-        <div className="mm-overlay">
-          <div className="mm-modal">
-            <div className="mm-modal-ico"><i className="fa-solid fa-box-archive" /></div>
-            <h3>Archiver {selected.length} e-mail(s) ?</h3>
-            <p>Ces e-mails seront déplacés dans l'onglet Archivé.</p>
-            <div className="mm-modal-btns">
-              <button className="mm-btn-cancel" onClick={() => setShowArchiveModal(false)}>Annuler</button>
-              <button className="mm-btn-ok" onClick={handleArchive}>Confirmer</button>
+        {showArchiveModal && (
+          <div className="mm-overlay">
+            <div className="mm-modal">
+              <div className="mm-modal-ico"><i className="fa-solid fa-box-archive" /></div>
+              <h3>Archiver {selected.length} e-mail(s) ?</h3>
+              <p>Ces e-mails seront déplacés dans l'onglet Archivé.</p>
+              <div className="mm-modal-btns">
+                <button className="mm-btn-cancel" onClick={() => setShowArchiveModal(false)}>Annuler</button>
+                <button className="mm-btn-ok" onClick={handleArchive}>Confirmer</button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {showDeleteModal && (
-        <ConfirmActionModal
-          title="Supprimer définitivement"
-          message={`Êtes-vous sûr de vouloir supprimer ${selected.length} e-mail(s) ? Cette action est irréversible.`}
-          onConfirm={handleDelete}
-          onClose={() => setShowDeleteModal(false)}
-        />
-      )}
+        {showDeleteModal && (
+          <ConfirmActionModal
+            title="Supprimer définitivement"
+            message={`Êtes-vous sûr de vouloir supprimer ${selected.length} e-mail(s) ? Cette action est irréversible.`}
+            onConfirm={handleDelete}
+            onClose={() => setShowDeleteModal(false)}
+          />
+        )}
 
-      {detailEmailId && (
-        <EmailDetailModal emailId={detailEmailId} onClose={() => setDetailEmailId(null)} />
-      )}
-    </div>
-  </Layout>
-);
+        {detailEmailId && (
+          <EmailDetailModal emailId={detailEmailId} onClose={() => setDetailEmailId(null)} />
+        )}
+      </div>
+    </Layout>
+  );
 }

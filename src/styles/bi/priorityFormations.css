@@ -1,0 +1,715 @@
+/* src/styles/bi/priorityFormations.css */
+
+/* ========== BASE ========== */
+.priority-section-wrapper {
+  margin-top: 2rem;
+  background: var(--bg-white);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  box-shadow: var(--shadow-card);
+}
+
+.priority-section {
+  padding: 1.5rem;
+}
+
+.priority-header {
+  margin-bottom: 1.5rem;
+}
+
+.priority-title {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.25rem 0;
+}
+
+.priority-icon {
+  font-size: 1.4rem;
+}
+
+.priority-subtitle {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  margin: 0;
+}
+
+/* ========== CARROUSEL HORIZONTAL ========== */
+/* ========== CARROUSEL HORIZONTAL – SANS SCROLL VERTICAL ========== */
+.priority-carousel-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  overflow-y: hidden;  /* ← supprime le scroll vertical */
+}
+
+.priority-scroll-container {
+  flex: 1;
+  overflow-x: auto;
+  overflow-y: hidden;  /* ← supprime le scroll vertical */
+  scroll-behavior: smooth;
+  white-space: nowrap;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-mid) transparent;
+  padding-bottom: 0.5rem;
+}
+
+.priority-scroll-container::-webkit-scrollbar {
+  height: 4px;  /* seulement la scrollbar horizontale */
+}
+.priority-scroll-container::-webkit-scrollbar-track {
+  background: transparent;
+}
+.priority-scroll-container::-webkit-scrollbar-thumb {
+  background: var(--border-mid);
+  border-radius: 2px;
+}
+
+/* Grille horizontale */
+.priority-grid-horizontal {
+  display: inline-flex;
+  gap: 1.5rem;
+  white-space: normal;
+}
+
+/* Carte individuelle – pas de scroll vertical interne */
+.priority-card {
+  width: 300px;
+  flex-shrink: 0;
+  background: var(--bg-white);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-card);
+  transition: transform 0.2s, box-shadow 0.2s;
+  position: relative;
+  overflow: hidden;  /* ← cache tout débordement, mais pas de scroll */
+  display: flex;
+  flex-direction: column;
+}
+
+.priority-card:hover {
+  transform: translateY(-4px);
+  box-shadow: var(--shadow-hover);
+}
+
+.priority-card__rank {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 32px;
+  height: 32px;
+  background: linear-gradient(135deg, #f97316, #ea580c);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  color: white;
+  font-size: 1rem;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+}
+
+.priority-card__content {
+  padding: 1rem;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.priority-card__title {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin: 0 0 0.5rem 0;
+  padding-right: 2rem;
+  line-height: 1.3;
+}
+
+.priority-card__badge {
+  margin-bottom: 0.75rem;
+}
+
+.priority-badge {
+  display: inline-block;
+  padding: 0.2rem 0.6rem;
+  border-radius: 20px;
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+
+.priority-card__stats {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 0.75rem;
+  background: var(--bg-light);
+  padding: 0.5rem 0.75rem;
+  border-radius: 10px;
+}
+
+.priority-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.priority-stat-label {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.priority-stat-value {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.priority-card__recommendation {
+  background: #fef3c7;
+  padding: 0.6rem 0.75rem;
+  border-radius: 10px;
+  margin-bottom: 1rem;
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+}
+
+.recommendation-icon {
+  font-size: 1rem;
+  flex-shrink: 0;
+}
+
+.recommendation-text {
+  font-size: 0.75rem;
+  color: #92400e;
+  margin: 0;
+  line-height: 1.4;
+}
+
+.priority-card__button {
+  width: 100%;
+  background: none;
+  border: 1px solid var(--border-mid);
+  padding: 0.6rem;
+  border-radius: 8px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--color-score);
+  cursor: pointer;
+  transition: all 0.2s;
+  margin-top: auto;
+}
+
+.priority-card__button:hover {
+  background: var(--color-score);
+  color: white;
+  border-color: var(--color-score);
+}
+
+/* Flèches de navigation */
+.carousel-arrow {
+  background: var(--bg-white);
+  border: 1px solid var(--border-mid);
+  border-radius: 50%;
+  width: 38px;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.8rem;
+  font-weight: bold;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all 0.2s;
+  flex-shrink: 0;
+}
+
+.carousel-arrow:hover {
+  background: var(--color-score);
+  color: white;
+  border-color: var(--color-score);
+}
+
+/* ========== RESPONSIVE ========== */
+/* Sur écran large, on peut voir 4 cartes (300px * 4 + gaps = ~1300px) */
+/* Si l'écran est moins large, le scroll horizontal apparaît naturellement */
+
+@media (max-width: 1300px) {
+  .priority-card {
+    width: 280px;
+  }
+}
+
+@media (max-width: 1100px) {
+  .priority-card {
+    width: 260px;
+  }
+  .carousel-arrow {
+    width: 34px;
+    height: 34px;
+    font-size: 1.5rem;
+  }
+}
+
+@media (max-width: 900px) {
+  .priority-card {
+    width: 240px;
+  }
+}
+
+@media (max-width: 700px) {
+  .priority-card {
+    width: 220px;
+  }
+  .carousel-arrow {
+    width: 30px;
+    height: 30px;
+    font-size: 1.2rem;
+  }
+}
+
+/* ========== LOADING, ERROR, EMPTY ========== */
+.priority-loading, .priority-error, .priority-empty {
+  text-align: center;
+  padding: 2rem;
+  color: var(--text-secondary);
+}
+.priority-loading__spinner {
+  width: 28px;
+  height: 28px;
+  border: 3px solid var(--border-mid);
+  border-top-color: var(--color-score);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+  margin: 0 auto 0.5rem;
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ========== MODAL (inchangé, juste pour mémoire) ========== */
+
+/* Modal styles */
+.modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0,0,0,0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  backdrop-filter: blur(2px);
+}
+
+.modal-container {
+  background: var(--bg-white);
+  border-radius: 16px;
+  width: 90%;
+  max-width: 1000px;
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 20px 35px rgba(0,0,0,0.2);
+}
+
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1rem 1.5rem;
+  border-bottom: 1px solid var(--border-light);
+}
+
+.modal-title {
+  font-size: 1.2rem;
+  font-weight: 700;
+  margin: 0;
+}
+
+.modal-close {
+  background: none;
+  border: none;
+  font-size: 1.5rem;
+  cursor: pointer;
+  color: var(--text-muted);
+}
+
+.modal-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 1.5rem;
+}
+
+.modal-summary {
+  display: flex;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+  flex-wrap: wrap;
+}
+
+.summary-item {
+  background: var(--bg-light);
+  padding: 0.5rem 1rem;
+  border-radius: 10px;
+  flex: 1;
+  min-width: 150px;
+}
+
+.summary-item span {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  margin-bottom: 0.25rem;
+}
+
+.summary-item strong {
+  font-size: 0.9rem;
+  color: var(--text-primary);
+}
+
+.prospects-table-wrapper {
+  overflow-x: auto;
+}
+
+.prospects-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+
+.prospects-table th,
+.prospects-table td {
+  padding: 0.75rem 0.5rem;
+  text-align: left;
+  border-bottom: 1px solid var(--border-light);
+}
+
+.prospects-table th {
+  background: var(--bg-light);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.level-badge {
+  display: inline-block;
+  padding: 0.2rem 0.5rem;
+  border-radius: 20px;
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+
+.level-chaud {
+  background: #fef2f2;
+  color: #dc2626;
+}
+
+.level-tiède {
+  background: #fff7ed;
+  color: #f97316;
+}
+
+.level-froid {
+  background: #eff6ff;
+  color: #3b82f6;
+}
+
+.modal-footer {
+  padding: 1rem 1.5rem;
+  border-top: 1px solid var(--border-light);
+  display: flex;
+  justify-content: flex-end;
+}
+
+.modal-button {
+  background: var(--color-score);
+  color: white;
+  border: none;
+  padding: 0.5rem 1.2rem;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.modal-loading, .modal-error {
+  text-align: center;
+  padding: 2rem;
+  color: var(--text-secondary);
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+
+
+.modal-hot-title {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 1.25rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 2px solid var(--color-hot);
+  display: inline-block;
+}
+
+
+
+/* ══════════════════════════════════════════════════════════
+   FormationDetailModal — styles additionnels
+   À ajouter dans votre fichier CSS existant (ex: dashboard.css ou bi.css)
+══════════════════════════════════════════════════════════ */
+
+/* ── Container ──────────────────────────────────────────── */
+.fdm-container {
+  transition: max-width 0.3s ease;
+}
+
+/* ── Header ─────────────────────────────────────────────── */
+.fdm-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.fdm-header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.fdm-back-btn {
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: #64748b;
+  transition: all 0.15s ease;
+}
+
+.fdm-back-btn:hover {
+  background: #e2e8f0;
+  color: #334155;
+}
+
+.fdm-header-sub {
+  font-size: 12px;
+  color: #94a3b8;
+  margin: 2px 0 0;
+}
+
+/* ── Body ────────────────────────────────────────────────── */
+.fdm-body {
+  max-height: 70vh;
+  overflow-y: auto;
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* ── Success banner ──────────────────────────────────────── */
+.fdm-success-banner {
+  background: #d1fae5;
+  border: 1px solid #6ee7b7;
+  border-radius: 10px;
+  padding: 12px 16px;
+  color: #065f46;
+  font-size: 14px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ── Stats bar ───────────────────────────────────────────── */
+.fdm-stats-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.fdm-stat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 20px;
+  font-size: 13px;
+}
+
+.fdm-stat-hot {
+  background: #fef2f2;
+  color: #dc2626;
+  border: 1px solid #fecaca;
+}
+
+.fdm-stat-total {
+  background: #f0f9ff;
+  color: #0369a1;
+  border: 1px solid #bae6fd;
+}
+
+.fdm-stat-score {
+  background: #f0fdf4;
+  color: #15803d;
+  border: 1px solid #bbf7d0;
+}
+
+/* fdm-stat-priority uses inline style for dynamic color */
+
+/* ── Recommendation card ─────────────────────────────────── */
+.fdm-recommendation-card {
+  display: flex;
+  gap: 12px;
+  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+  border: 1px solid #fde68a;
+  border-radius: 12px;
+  padding: 14px 16px;
+  align-items: flex-start;
+}
+
+.fdm-rec-icon {
+  font-size: 20px;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.fdm-rec-content {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fdm-rec-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #92400e;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.fdm-rec-text {
+  font-size: 13px;
+  color: #78350f;
+  margin: 0;
+  line-height: 1.5;
+}
+
+/* ── Score badge ─────────────────────────────────────────── */
+.fdm-score-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #fef2f2;
+  color: #dc2626;
+  border: 1px solid #fecaca;
+  border-radius: 20px;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* ── Footer ──────────────────────────────────────────────── */
+.fdm-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 24px;
+  border-top: 1px solid #e2e8f0;
+}
+
+/* ── Open session button ─────────────────────────────────── */
+.fdm-open-session-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px;
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  color: #fff;
+  border: none;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: 0 2px 8px rgba(16, 185, 129, 0.3);
+}
+
+.fdm-open-session-btn:hover {
+  background: linear-gradient(135deg, #059669 0%, #047857 100%);
+  box-shadow: 0 4px 14px rgba(16, 185, 129, 0.4);
+  transform: translateY(-1px);
+}
+
+.fdm-open-session-btn:active {
+  transform: translateY(0);
+}
+
+/* ── OuvrirSessionForm ───────────────────────────────────── */
+.ouvrir-session-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.osf-formation-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 10px;
+  padding: 10px 16px;
+  font-size: 14px;
+  color: #065f46;
+}
+
+.osf-formation-banner i {
+  color: #10b981;
+  font-size: 13px;
+}
+
+.osf-recommendation-strip {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 13px;
+  color: #78350f;
+  line-height: 1.5;
+}
+
+.osf-rec-icon {
+  font-size: 16px;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.osf-rec-text {
+  flex: 1;
+}
+
+.osf-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid #f1f5f9;
+  margin-top: 8px;
+}

@@ -3,6 +3,10 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import Layout from '../../components/Layout';
 import '../../styles/crm/prospects.css';
 import '../../styles/crm/relances.css';
+import ProspectRelances from '../../components/crm/ProspectRelances';
+import RelanceModal from '../../components/crm/RelanceModal';
+import ProgressScore from '../../components/crm/ProgressScore';
+import SessionSelectionModal from '../../components/crm/SessionSelectionModal';
 import {
   getProspects,
   getProspect,
@@ -21,11 +25,27 @@ import ImportProspectsModal from './ImportProspectsModal';
    CONSTANTES
 ══════════════════════════════════════════════════════════ */
 const STATUT_COLORS = {
-  'Nouveau':   { bg: 'rgba(51,204,255,.14)',  color: '#1A7A99', border: 'rgba(51,204,255,.35)' },
-  'Contacté':  { bg: 'rgba(255,204,51,.18)',  color: '#8A6800', border: 'rgba(255,204,51,.45)' },
-  'Intéressé': { bg: 'rgba(120,80,200,.13)',  color: '#5B2D8E', border: 'rgba(120,80,200,.30)' },
-  'Converti':  { bg: 'rgba(26,107,74,.12)',   color: '#1A6B4A', border: 'rgba(26,107,74,.30)'  },
-  'Perdu':     { bg: 'rgba(229,62,62,.10)',   color: '#c0392b', border: 'rgba(229,62,62,.30)'  },
+  'Très intéressé':  { bg: 'rgba(34,197,94,.13)',   color: '#166534', border: 'rgba(34,197,94,.35)'  },
+  'Intéressé moyen': { bg: 'rgba(251,191,36,.16)',   color: '#854d0e', border: 'rgba(251,191,36,.40)' },
+  'Pas intéressé':   { bg: 'rgba(148,163,184,.15)',  color: '#475569', border: 'rgba(148,163,184,.40)' },
+  'Perdu':           { bg: 'rgba(229,62,62,.10)',    color: '#c0392b', border: 'rgba(229,62,62,.30)'  },
+};
+
+const STATUT_GENERE_CONFIG = {
+  'Très intéressé':  { bg: 'rgba(34,197,94,.18)',  color: '#14532d', border: 'rgba(34,197,94,.50)',  icon: '🔥' },
+  'Intéressé moyen': { bg: 'rgba(251,191,36,.20)',  color: '#713f12', border: 'rgba(251,191,36,.55)', icon: '📈' },
+  'Pas intéressé':   { bg: 'rgba(148,163,184,.18)', color: '#334155', border: 'rgba(148,163,184,.50)', icon: '❄️' },
+  'Perdu':           { bg: 'rgba(229,62,62,.14)',   color: '#991b1b', border: 'rgba(229,62,62,.45)',  icon: '🚫' },
+};
+
+// ✅ Fonction pour extraire la catégorie parente à partir du statut IA dynamique
+const getStatutCategorie = (statutGenere) => {
+  if (!statutGenere) return null;
+  if (statutGenere.includes('Très intéressé')) return 'Très intéressé';
+  if (statutGenere.includes('Intéressé moyen')) return 'Intéressé moyen';
+  if (statutGenere.includes('Pas intéressé')) return 'Pas intéressé';
+  if (statutGenere.includes('Perdu') || statutGenere.includes('prospect perdu')) return 'Perdu';
+  return null;
 };
 
 const SOURCES            = ['Facebook', 'Instagram', 'TikTok', 'LinkedIn', 'Google', 'Site web', 'Recommandation', 'Appel entrant', 'Autre'];
@@ -33,6 +53,15 @@ const PAYS_LIST          = ['Tunisie', 'France', 'Algérie', 'Maroc', 'Belgique'
 const GENRE_LIST         = ['Homme', 'Femme', 'Autre'];
 const NIVEAU_ETUDES_LIST = ['Primaire', 'Préparatoire', 'Secondaire', 'Universitaire'];
 const DIPLOME_LIST       = ['Bac', 'Licence', 'Master', 'Autre'];
+
+// ✅ NOUVEAUX SEUILS POUR LE SCORE IA
+const SCORE_FILTER_OPTIONS = [
+  { value: 'all', label: 'Tous les scores' },
+  { value: 'high', label: '🔥Très intéressé (≥76%)', minScore: 76, maxScore: 100 },
+  { value: 'medium', label: '🟡Intéressé moyen (40-75%)', minScore: 40, maxScore: 75 },
+  { value: 'low', label: '❄️Pas intéressé (5-39%)', minScore: 5, maxScore: 39 },
+  { value: 'lost', label: '🚫Perdu (<5%)', minScore: 0, maxScore: 4 },
+];
 
 const FORM_FIELDS = [
   'nom', 'prenom', 'email', 'tel', 'ville', 'pays',
@@ -101,14 +130,16 @@ const T = ({ label, name, placeholder = '', fd, set, errors = {} }) => (
 );
 
 /* ══════════════════════════════════════════════════════════
-   FORMATION DROPDOWN (avec recherche + scroll)
+   FORMATION MULTI-DROPDOWN
 ══════════════════════════════════════════════════════════ */
-const FormationDropdown = ({ value, onChange, formations = [], error }) => {
+const FormationMultiDropdown = ({ values = [], onChange, formations = [], error }) => {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const ref = useRef(null);
   const inputRef = useRef(null);
 
+  const normalizedValues = values.map(v => String(v));
+  
   useEffect(() => {
     const handler = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
     document.addEventListener('mousedown', handler);
@@ -123,27 +154,44 @@ const FormationDropdown = ({ value, onChange, formations = [], error }) => {
     f.label.toLowerCase().includes(search.toLowerCase())
   );
 
-  const selected = formations.find(f => String(f.id) === String(value));
+  const selected = formations.filter(f => normalizedValues.includes(String(f.id)));
 
-  const handleSelect = (f) => {
-    onChange(String(f.id));
-    setOpen(false);
-    setSearch('');
+  const handleToggle = (formationId) => {
+    const idStr = String(formationId);
+    if (normalizedValues.includes(idStr)) {
+      onChange(values.filter(id => String(id) !== idStr));
+    } else {
+      onChange([...values, formationId]);
+    }
+  };
+
+  const handleClear = () => {
+    onChange([]);
+  };
+
+  const getDisplayText = () => {
+    if (selected.length === 0) return 'Sélectionner une ou plusieurs formations';
+    if (selected.length === 1) return selected[0].label;
+    return `${selected.length} formations sélectionnées`;
   };
 
   return React.createElement('div', { className: `pf-group fd-wrap${error ? ' pf-group--error' : ''}`, ref: ref },
-    React.createElement('label', null, 'Formation souhaitée *'),
+    React.createElement('label', null, 'Formation(s) souhaitée(s) *'),
     React.createElement('button', {
       type: 'button',
       className: `fd-trigger${error ? ' input-error' : ''}${open ? ' fd-trigger--open' : ''}`,
       onClick: () => setOpen(v => !v)
     },
-      React.createElement('span', { className: `fd-trigger-text${!selected ? ' fd-placeholder' : ''}` },
-        selected ? selected.label : 'Sélectionner une formation'
+      React.createElement('span', { className: `fd-trigger-text${selected.length === 0 ? ' fd-placeholder' : ''}` },
+        getDisplayText()
+      ),
+      selected.length > 0 && React.createElement('span', { className: 'fd-selected-badge' },
+        selected.length,
+        React.createElement('i', { className: 'fa-solid fa-check', style: { marginLeft: '4px', fontSize: '10px' } })
       ),
       React.createElement('i', { className: `fa-solid fa-chevron-${open ? 'up' : 'down'} fd-chevron` })
     ),
-    open && React.createElement('div', { className: 'fd-dropdown' },
+    open && React.createElement('div', { className: 'fd-dropdown fd-multi-dropdown' },
       React.createElement('div', { className: 'fd-search-wrap' },
         React.createElement('i', { className: 'fa-solid fa-magnifying-glass fd-search-icon' }),
         React.createElement('input', {
@@ -153,19 +201,37 @@ const FormationDropdown = ({ value, onChange, formations = [], error }) => {
           placeholder: 'Rechercher une formation...',
           value: search,
           onChange: e => setSearch(e.target.value)
-        })
+        }),
+        values.length > 0 && React.createElement('button', {
+          className: 'fd-clear-btn',
+          onClick: handleClear,
+          title: 'Effacer la sélection'
+        },
+          React.createElement('i', { className: 'fa-solid fa-xmark' })
+        )
       ),
       React.createElement('div', { className: 'fd-list' },
         filtered.length === 0 ?
           React.createElement('div', { className: 'fd-empty' }, 'Aucune formation trouvée') :
-          filtered.map(f => React.createElement('div', {
-            key: f.id,
-            className: `fd-item${String(f.id) === String(value) ? ' fd-item--selected' : ''}`,
-            onClick: () => handleSelect(f)
-          },
-            React.createElement('i', { className: 'fa-solid fa-tag fd-item-icon' }),
-            f.label
-          ))
+          filtered.map(f => {
+            const isSelected = normalizedValues.includes(String(f.id));
+            return React.createElement('div', {
+              key: f.id,
+              className: `fd-item fd-multi-item${isSelected ? ' fd-item--selected' : ''}`,
+              onClick: () => handleToggle(String(f.id))
+            },
+              React.createElement('div', { className: `fd-multi-checkbox${isSelected ? ' fd-multi-checkbox--checked' : ''}` },
+                isSelected && React.createElement('i', { className: 'fa-solid fa-check' })
+              ),
+              React.createElement('i', { className: 'fa-solid fa-tag fd-item-icon' }),
+              f.label,
+              React.createElement('span', { className: 'fd-item-duree' }, f.duree)
+            );
+          })
+      ),
+      selected.length > 0 && React.createElement('div', { className: 'fd-selected-info' },
+        React.createElement('i', { className: 'fa-solid fa-circle-check' }),
+        ' ', selected.length, ' formation', selected.length > 1 ? 's' : '', ' sélectionnée', selected.length > 1 ? 's' : ''
       )
     ),
     error && React.createElement('span', { className: 'pf-error-msg' },
@@ -177,7 +243,7 @@ const FormationDropdown = ({ value, onChange, formations = [], error }) => {
 };
 
 /* ══════════════════════════════════════════════════════════
-   FILTRE FORMATION DROPDOWN (avec recherche + scroll)
+   FILTRE FORMATION DROPDOWN
 ══════════════════════════════════════════════════════════ */
 const FormationFilterDropdown = ({ value, onChange, formations = [] }) => {
   const [open, setOpen] = useState(false);
@@ -269,39 +335,41 @@ const FormationFilterDropdown = ({ value, onChange, formations = [] }) => {
 };
 
 /* ══════════════════════════════════════════════════════════
-   FORMULAIRE PROSPECT (Drawer)
+   FORMULAIRE PROSPECT
 ══════════════════════════════════════════════════════════ */
 const ProspectForm = ({ initial, formRef, FORMATIONS }) => {
   const defaults = {
     nom: '', prenom: '', email: '', tel: '', ville: '', pays: '',
     dateNaissance: '', genre: '', niveauEtudes: '', diplomeObtenu: '',
-    formation: '', niveau: '', modePreference: '',
+    formations: [], niveau: '', modePreference: '',
     canalContact: '', source: '', statut: '', commentaires: '',
   };
-  const [fd, setFd] = useState({ ...defaults, ...(initial || {}) });
+
+  const normalizeFormations = (formations) => {
+    if (!formations || !Array.isArray(formations)) return [];
+    return formations.map(id => String(id));
+  };
+
+  const [fd, setFd] = useState({ 
+    ...defaults, 
+    ...(initial || {}),
+    formations: normalizeFormations(initial?.formations || initial?.formations_ids || [])
+  });
   const [errors, setErrors] = useState({});
 
-  // Fonction pour obtenir les options de diplôme selon le niveau
   const getDiplomeOptions = (niveauEtudes) => {
-    if (niveauEtudes === 'Secondaire') {
-      return ['Bac'];
-    }
-    if (niveauEtudes === 'Universitaire') {
-      return DIPLOME_LIST;
-    }
+    if (niveauEtudes === 'Secondaire') return ['Bac'];
+    if (niveauEtudes === 'Universitaire') return DIPLOME_LIST;
     return [];
   };
 
-  // Déterminer si le champ diplôme doit être affiché
-const shouldShowDiplome = (niveauEtudes) => {
-  return niveauEtudes === 'Secondaire' || niveauEtudes === 'Universitaire';
-};
+  const shouldShowDiplome = (niveauEtudes) => {
+    return niveauEtudes === 'Secondaire' || niveauEtudes === 'Universitaire';
+  };
 
-const isDiplomeRequired = (niveauEtudes) => {
-  // Secondaire : NON obligatoire (l'élève peut être en 1ère, 2ème ou 3ème année)
-  // Universitaire : OUI obligatoire
-  return niveauEtudes === 'Universitaire';
-};
+  const isDiplomeRequired = (niveauEtudes) => {
+    return niveauEtudes === 'Universitaire';
+  };
 
   formRef.current = {
     data: fd,
@@ -314,7 +382,6 @@ const isDiplomeRequired = (niveauEtudes) => {
   };
 
   const set = (field, value) => {
-    // Si on change le niveau d'études, réinitialiser le diplôme
     if (field === 'niveauEtudes') {
       setFd(prev => ({ ...prev, [field]: value, diplomeObtenu: '' }));
       setErrors(prev => ({ 
@@ -330,7 +397,6 @@ const isDiplomeRequired = (niveauEtudes) => {
       }));
     }
     
-    // Revalider le diplôme si le niveau change
     if (field === 'niveauEtudes') {
       setErrors(prev => ({
         ...prev,
@@ -347,7 +413,7 @@ const isDiplomeRequired = (niveauEtudes) => {
     React.createElement('div', { className: 'pf-grid' },
       React.createElement(F, { label: 'Nom *', name: 'nom', placeholder: 'Ben Ali', fd: fd, set: set, errors: errors }),
       React.createElement(F, { label: 'Prénom *', name: 'prenom', placeholder: 'Sami', fd: fd, set: set, errors: errors }),
-      React.createElement(F, { label: 'Email *', name: 'email', type: 'email', placeholder: 'email@exemple.com', autoComplete: 'email', fd: fd, set: set, errors: errors }),
+      React.createElement(F, { label: 'Email ', name: 'email', type: 'email', placeholder: 'email@exemple.com', autoComplete: 'email', fd: fd, set: set, errors: errors }),
       React.createElement(F, { label: 'Téléphone *', name: 'tel', placeholder: '+216 XX XXX XXX', autoComplete: 'tel', fd: fd, set: set, errors: errors }),
       React.createElement(F, { label: 'Ville *', name: 'ville', placeholder: 'Tunis', fd: fd, set: set, errors: errors }),
       React.createElement(S, { label: 'Pays *', name: 'pays', options: PAYS_LIST, fd: fd, set: set, errors: errors })
@@ -375,8 +441,6 @@ const isDiplomeRequired = (niveauEtudes) => {
           errors['niveauEtudes']
         )
       ),
-      
-      // Affichage conditionnel du champ Diplôme obtenu
       shouldShowDiplome(fd.niveauEtudes) && React.createElement('div', { className: `pf-group${errors['diplomeObtenu'] ? ' pf-group--error' : ''}` },
         React.createElement('label', null, 
           'Diplôme obtenu',
@@ -403,11 +467,11 @@ const isDiplomeRequired = (niveauEtudes) => {
     ),
     React.createElement('div', { className: 'pf-grid' },
       React.createElement(S, { label: 'Source * — Comment avez-vous connu 4C Lab ?', name: 'source', options: SOURCES, fd: fd, set: set, errors: errors }),
-      React.createElement(FormationDropdown, {
-        value: fd.formation || '',
-        onChange: v => set('formation', v),
+      React.createElement(FormationMultiDropdown, {
+        values: fd.formations || [],
+        onChange: (selectedIds) => set('formations', selectedIds),
         formations: FORMATIONS,
-        error: errors['formation']
+        error: errors['formations']
       }),
       React.createElement(S, { label: 'Niveau estimé *', name: 'niveau', options: ['Débutant', 'Intermédiaire', 'Avancé'], fd: fd, set: set, errors: errors }),
       React.createElement(S, { label: 'Mode préféré *', name: 'modePreference', options: ['Présentiel', 'En ligne', 'Hybride'], fd: fd, set: set, errors: errors }),
@@ -419,7 +483,7 @@ const isDiplomeRequired = (niveauEtudes) => {
       ' Suivi du prospect'
     ),
     React.createElement('div', { className: 'pf-grid' },
-      React.createElement(S, { label: 'Statut *', name: 'statut', options: ['Nouveau', 'Contacté', 'Intéressé', 'Converti', 'Perdu'], fd: fd, set: set, errors: errors })
+      React.createElement(S, { label: "Niveau d'intérêt  * ", name: 'statut', options: ['Très intéressé', 'Intéressé moyen', 'Pas intéressé', 'Perdu'], fd: fd, set: set, errors: errors })
     )
   );
 };
@@ -650,7 +714,7 @@ const Toast = ({ toast }) => {
 };
 
 /* ══════════════════════════════════════════════════════════
-   CONVERT FORMATION PICKER (recherche + scroll + checkboxes)
+   CONVERT FORMATION PICKER
 ══════════════════════════════════════════════════════════ */
 const ConvertFormationPicker = ({ formations = [], selected = [], onToggle }) => {
   const [search, setSearch] = useState('');
@@ -696,6 +760,19 @@ const ConvertFormationPicker = ({ formations = [], selected = [], onToggle }) =>
   );
 };
 
+// ══════════════════════════════════════════════════════════════════════════════
+//  CONFIGURATION DES NOTES POUR L'AFFICHAGE (AJOUT DE "PERDU")
+// ══════════════════════════════════════════════════════════════════════════════
+const getNotesConfig = (notes) => {
+  const configs = {
+    chaud: { label: 'Très intéressé', cls: 'badge-notes-chaud', icon: '🔥' },
+    moyen: { label: 'Intéressé moyen', cls: 'badge-notes-moyen', icon: '🤔' },
+    froid: { label: 'Pas intéressé', cls: 'badge-notes-froid', icon: '❄️' },
+    perdu_definitif: { label: 'Perdu définitivement', cls: 'badge-notes-perdu', icon: '🚫' },
+  };
+  return configs[notes];
+};
+
 /* ══════════════════════════════════════════════════════════
    COMPOSANT PRINCIPAL
 ══════════════════════════════════════════════════════════ */
@@ -703,7 +780,7 @@ const Prospects = () => {
   const [FORMATIONS, setFORMATIONS] = useState([]);
   useEffect(() => {
     api.get('formations/')
-      .then(res => setFORMATIONS(res.data.map(f => ({ id: f.id, label: f.intitule, duree: `${f.duree}h` }))))
+      .then(res => setFORMATIONS(res.data.map(f => ({ id: f.id, label: f.intitule, duree: `${f.duree_totale_heures}h` }))))
       .catch(() => setFORMATIONS([]));
   }, []);
 
@@ -712,9 +789,9 @@ const Prospects = () => {
   const [loading, setLoading] = useState(true);
   const [apiError, setApiError] = useState(null);
   const [search, setSearch] = useState('');
-  const [filterStatut, setFilterStatut] = useState('Tous');
   const [filterSource, setFilterSource] = useState('Toutes');
   const [filterFormation, setFilterFormation] = useState('Toutes');
+  const [filterScoreIA, setFilterScoreIA] = useState('all');
   const [filterDateDebut, setFilterDateDebut] = useState('');
   const [filterDateFin, setFilterDateFin] = useState('');
   const [dateFilterOpen, setDateFilterOpen] = useState(false);
@@ -731,7 +808,7 @@ const Prospects = () => {
   const [drawerMode, setDrawerMode] = useState(null);
   const [drawerTarget, setDrawerTarget] = useState(null);
   const formRef = useRef(null);
-  const PER_PAGE = 8;
+  const PER_PAGE = 7;
 
   // ── États sélection en masse ──
   const [selectedIds, setSelectedIds] = useState(new Set());
@@ -744,58 +821,84 @@ const Prospects = () => {
   const [convertData, setConvertData] = useState({ statutEtudiant: 'Actif', notes: '', documentsFournis: [] });
   const [showConfirmConvert, setShowConfirmConvert] = useState(false);
   const [converting, setConverting] = useState(false);
+  
+  // ✅ AJOUT - État pour le modal de sélection des sessions
+  const [showSessionSelection, setShowSessionSelection] = useState(false);
 
-  // ── États relance (boîte inline) ──
-  const [relanceOpen, setRelanceOpen] = useState(false);
-  const [relanceDate, setRelanceDate] = useState('');
-  const [relanceCommentaire, setRelanceCommentaire] = useState('');
-  const [relanceError, setRelanceError] = useState('');
-  const [relanceSaving, setRelanceSaving] = useState(false);
+  // ── États pour le modal de relance (partagé) ──
+  const [relanceModalOpen, setRelanceModalOpen] = useState(false);
+  const [relanceModalLoading, setRelanceModalLoading] = useState(false);
+
+  // ── États pour l'échange spontané ──
+  const [showEchangeModal, setShowEchangeModal] = useState(false);
+  const [echangeType, setEchangeType] = useState('appel');
+  const [echangeContenu, setEchangeContenu] = useState('');
+  const [echangeNotes, setEchangeNotes] = useState('');
+  const [echangeFormations, setEchangeFormations] = useState([]);
+  const [echangeSaving, setEchangeSaving] = useState(false);
+
+  // ── États pour suppression d'échange ──
+  const [deletingEchange, setDeletingEchange] = useState(false);
+
+  // ── Filtre historique des échanges ──
+  const [historiqueFiltreSource, setHistoriqueFiltreSource] = useState('tous');
+  const [historiquePage, setHistoriquePage] = useState(1);
+  const HIST_PER_PAGE = 5;
 
   // ── Chargement ──
   const loadProspects = useCallback(async () => {
     setLoading(true); setApiError(null);
-    try { const data = await getProspects(); setProspects(data); }
+    try { 
+      const data = await getProspects();
+      setProspects(data);
+    }
     catch { setApiError('Impossible de charger les prospects. Vérifiez votre connexion.'); }
     finally { setLoading(false); }
   }, []);
   useEffect(() => { loadProspects(); }, [loadProspects]);
 
-  // Réinitialiser la page à 1 quand les données de la DB arrivent ou changent
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [prospects]);
-
   // Réinitialiser la sélection quand les filtres/recherche changent
   useEffect(() => {
     setSelectedIds(new Set());
-  }, [search, filterStatut, filterSource, filterFormation, filterDateDebut, filterDateFin, sortAlpha, currentPage]);
+  }, [search, filterSource, filterFormation, filterScoreIA, filterDateDebut, filterDateFin, sortAlpha, currentPage]);
 
   const showToast = (msg, type = 'success') => {
     setToast({ show: true, message: msg, type });
     setTimeout(() => setToast({ show: false, message: '', type: 'success' }), 3500);
   };
 
-  // ── Filtres ──
   const getFiltered = () => {
     let f = [...prospects];
     if (search) {
       const q = search.toLowerCase();
       f = f.filter(p => p.nom.toLowerCase().includes(q) || p.prenom.toLowerCase().includes(q) || p.email.toLowerCase().includes(q) || (p.tel || '').includes(q));
     }
-    if (filterStatut !== 'Tous') f = f.filter(p => p.statut === filterStatut);
     if (filterSource !== 'Toutes') f = f.filter(p => p.source === filterSource);
-    if (filterFormation !== 'Toutes') f = f.filter(p => String(p.formation) === filterFormation || p.formationLabel === filterFormation);
+    
+    // ✅ CORRECTION : Filtrer par formation (ID dans le tableau formations)
+    if (filterFormation !== 'Toutes') {
+      const formationId = parseInt(filterFormation, 10);
+      f = f.filter(p => p.formations && p.formations.includes(formationId));
+    }
+    
     if (filterDateDebut) f = f.filter(p => p.date && p.date >= filterDateDebut);
     if (filterDateFin) f = f.filter(p => p.date && p.date <= filterDateFin);
+    
+    if (filterScoreIA !== 'all') {
+      const scoreFilter = SCORE_FILTER_OPTIONS.find(opt => opt.value === filterScoreIA);
+      if (scoreFilter) {
+        f = f.filter(p => p.scoreIA >= scoreFilter.minScore && p.scoreIA <= scoreFilter.maxScore);
+      }
+    }
+    
     if (sortAlpha) f.sort((a, b) => a.nom.localeCompare(b.nom));
+    else f.sort((a, b) => new Date(b.date) - new Date(a.date));
     return f;
   };
+  
   const filtered = getFiltered();
   const totalPages = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
-  // Clamp currentPage : si currentPage dépasse totalPages (ex: après filtrage), on utilise totalPages
-  const safePage = Math.min(currentPage, totalPages);
-  const currentSlice = filtered.slice((safePage - 1) * PER_PAGE, safePage * PER_PAGE);
+  const currentSlice = filtered.slice((currentPage - 1) * PER_PAGE, currentPage * PER_PAGE);
 
   // ── Sélection en masse ──
   const currentPageIds = currentSlice.map(p => p.id);
@@ -869,7 +972,8 @@ const Prospects = () => {
     const isValid = ref.triggerValidation();
     if (!isValid) { showToast("Veuillez corriger les erreurs avant d'enregistrer.", 'error'); return; }
     const data = ref.data;
-    const formationIds = data.formation ? [parseInt(data.formation, 10)].filter(Boolean) : [];
+ 
+    const formationIds = data.formations || [];    
     const { responsableId, ...cleanData } = data;
     setSaving(true);
     try {
@@ -907,19 +1011,15 @@ const Prospects = () => {
       const p = await getProspect(id);
       setDetailTarget(p);
       setConvertOpen(false); 
-      setRelanceOpen(false);
+      setRelanceModalOpen(false);
       
-      const defaultSelectedForms = p.formations_ids || (p.formation ? [parseInt(p.formation, 10)] : []);
-      
+      const defaultSelectedForms = p.formations_ids || p.formations || [];
       setSelectedForms(defaultSelectedForms);
       setConvertData({ 
         statutEtudiant: 'Actif', 
         notes: '', 
         documentsFournis: [] 
       });
-      setRelanceDate(''); 
-      setRelanceCommentaire(''); 
-      setRelanceError('');
       setPageView('detail');
     } catch (error) {
       console.error('Erreur chargement détail:', error);
@@ -927,7 +1027,7 @@ const Prospects = () => {
     }
   };
 
-  // ── Recharger la fiche détail (pour rafraîchir l'historique) ──
+  // ── Recharger la fiche détail ──
   const refreshDetail = async (id) => {
     try {
       const p = await getProspect(id);
@@ -935,6 +1035,25 @@ const Prospects = () => {
     } catch { /* silencieux */ }
   };
   const closeDetail = () => { setPageView('list'); setDetailTarget(null); };
+
+  // ── Supprimer un échange ──
+  const handleDeleteEchange = async (echangeId) => {
+    if (!window.confirm('Êtes-vous sûr de vouloir supprimer cet échange ? Cette action est irréversible.')) {
+      return;
+    }
+    try {
+      setDeletingEchange(true);
+      await api.delete(`prospects/${detailTarget.id}/historiques/${echangeId}/`);
+      const updated = await getProspect(detailTarget.id);
+      setDetailTarget(updated);
+      showToast('Échange supprimé avec succès !');
+    } catch (err) {
+      console.error('Erreur suppression échange:', err);
+      showToast('Erreur lors de la suppression de l\'échange.', 'error');
+    } finally {
+      setDeletingEchange(false);
+    }
+  };
 
   // ── Supprimer (unitaire) ──
   const openDelete = (id) => { const p = prospects.find(x => x.id === id); if (!p) return; setDeleteTarget(p); setShowDeleteModal(true); };
@@ -953,7 +1072,6 @@ const Prospects = () => {
   // ── Conversion ──
   const toggleConvert = () => {
     setConvertOpen(v => !v);
-    setRelanceOpen(false);
     
     if (!convertOpen && detailTarget) {
       const defaultForms = detailTarget.formations_ids || 
@@ -963,38 +1081,144 @@ const Prospects = () => {
     
     setConvertData({ statutEtudiant: 'Actif', notes: '', documentsFournis: [] });
   };
+  
   const toggleForm = (id) => setSelectedForms(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
-  const handleConvert = () => { if (!selectedForms.length) { showToast('Veuillez sélectionner au moins une formation.', 'error'); return; } setShowConfirmConvert(true); };
+  
+  // ✅ MODIFIÉ - Ouvre le modal de sélection de session au lieu de la confirmation directe
+  const handleConvert = () => {
+    // ✅ SUPPRIMÉ: La vérification du statut 'Perdu' - conversion autorisée quel que soit le statut
+    
+    if (!selectedForms.length) { 
+      showToast('Veuillez sélectionner au moins une formation.', 'error'); 
+      return; 
+    }
+    
+    // Fermer le panneau de conversion et ouvrir le modal de sélection de session
+    setConvertOpen(false);
+    setShowSessionSelection(true);
+  };
+
+  // ✅ NOUVEAU - Gère la confirmation avec les sessions sélectionnées
+  const handleSessionConfirm = async (formationsWithSessions) => {
+    setConverting(true);
+    try {
+      await convertToEtudiant(detailTarget.id, {
+        formations: formationsWithSessions,
+        statut_etudiant: convertData.statutEtudiant,
+        notes: convertData.notes,
+        documents_fournis: convertData.documentsFournis,
+      });
+      setProspects(prev => prev.filter(p => p.id !== detailTarget.id));
+      setShowSessionSelection(false);
+      closeDetail();
+      showToast(`🎓 ${detailTarget.prenom} ${detailTarget.nom} a été converti(e) en étudiant(e) !`);
+    } catch (err) {
+      const d = err.response?.data;
+      showToast(d?.error || d?.detail || d?.message || 'Erreur lors de la conversion.', 'error');
+    } finally {
+      setConverting(false);
+    }
+  };
+
+  // ── Création de relance ──
+  const handleCreateRelance = async ({ dateRelance, commentaire, formationIds }) => {
+    if (!detailTarget) return;
+    try {
+      setRelanceModalLoading(true);
+      const created = await createRelance(detailTarget.id, {
+        dateRelance,
+        commentaire,
+        formationIds: formationIds && formationIds.length > 0 
+          ? formationIds 
+          : (detailTarget.formations_list && detailTarget.formations_list[0]?.id ? [detailTarget.formations_list[0].id] : []),
+      });
+      await refreshDetail(detailTarget.id);
+      showToast('✅ Relance programmée avec succès !');
+      setRelanceModalOpen(false);
+    } catch (err) {
+      console.error('Erreur création relance :', err);
+      showToast('Erreur lors de la création de la relance.', 'error');
+    } finally {
+      setRelanceModalLoading(false);
+    }
+  };
+
+  // ── Création d'échange spontané ──
+  const handleAddEchange = async () => {
+    if (!detailTarget) return;
+    if (!echangeContenu.trim()) {
+      showToast('Veuillez saisir un résumé de l\'échange.', 'error');
+      return;
+    }
+    try {
+      setEchangeSaving(true);
+      await api.post(`prospects/${detailTarget.id}/historiques/`, {
+        type_echange: echangeType,
+        contenu: echangeContenu,
+        notes: echangeNotes,
+        formations: echangeFormations,
+      });
+      
+      const updated = await getProspect(detailTarget.id);
+      setDetailTarget(updated);
+      setProspects(prev => prev.map(p => 
+        p.id === detailTarget.id ? updated : p
+      ));
+      
+      setShowEchangeModal(false);
+      setEchangeType('appel');
+      setEchangeContenu('');
+      setEchangeNotes('');
+      setEchangeFormations([]);
+      showToast('Échange ajouté avec succès !');
+    } catch (err) {
+      console.error('Erreur ajouté change:', err);
+      showToast('Erreur lors de l\'ajout de l\'échange.', 'error');
+    } finally {
+      setEchangeSaving(false);
+    }
+  };
+
+  // Ajoutez cette fonction vers la ligne ~1000, après handleSessionConfirm
   const confirmConvert = async () => {
     setConverting(true);
     try {
-      await convertToEtudiant(detailTarget.id, { formations_ids: selectedForms, statut_etudiant: convertData.statutEtudiant, notes: convertData.notes, documents_fournis: convertData.documentsFournis });
-      setProspects(prev => prev.filter(p => p.id !== detailTarget.id));
-      setShowConfirmConvert(false); setConvertOpen(false); closeDetail();
-      showToast(`🎓 ${detailTarget.prenom} ${detailTarget.nom} a été converti(e) en étudiant(e) !`);
-    } catch (err) { showToast(err.response?.data?.message || 'Erreur lors de la conversion.', 'error'); }
-    finally { setConverting(false); }
+        await convertToEtudiant(detailTarget.id, {
+            formations: selectedForms.map(id => ({ formation_id: id, session_id: null })),
+            statut_etudiant: convertData.statutEtudiant,
+            notes: convertData.notes,
+            documents_fournis: convertData.documentsFournis,
+        });
+        setProspects(prev => prev.filter(p => p.id !== detailTarget.id));
+        setShowConfirmConvert(false);
+        closeDetail();
+        showToast(`🎓 ${detailTarget.prenom} ${detailTarget.nom} a été converti(e) en étudiant(e) !`);
+    } catch (err) {
+        const d = err.response?.data;
+        showToast(d?.error || d?.detail || d?.message || 'Erreur lors de la conversion.', 'error');
+    } finally {
+        setConverting(false);
+    }
   };
 
-  // ── Relance (inline) ──
-  const toggleRelance = () => {
-    setRelanceOpen(v => !v);
-    setConvertOpen(false);
-    setRelanceDate(''); setRelanceCommentaire(''); setRelanceError('');
+  // Configuration des types d'échange pour l'affichage
+  const getTypeConfig = (type) => {
+    const configs = {
+      appel:   { icon: 'fa-phone', color: '#10B981', bg: '#ECFDF5', border: '#6EE7B7', label: 'Appel téléphonique' },
+      email:   { icon: 'fa-envelope', color: '#3B82F6', bg: '#EFF6FF', border: '#93C5FD', label: 'Email' },
+      message: { icon: 'fa-comment', color: '#F59E0B', bg: '#FFFBEB', border: '#FCD34D', label: 'Message WhatsApp' },
+      rdv:     { icon: 'fa-calendar-check', color: '#8B5CF6', bg: '#F5F3FF', border: '#C4B5FD', label: 'Rendez-vous' },
+      autre:   { icon: 'fa-circle-info', color: '#64748B', bg: '#F1F5F9', border: '#CBD5E1', label: 'Autre' },
+    };
+    return configs[type] || configs.autre;
   };
 
-  const handleCreateRelance = async () => {
-    if (!relanceDate) { setRelanceError('La date de relance est obligatoire.'); return; }
-    setRelanceError('');
-    try {
-      setRelanceSaving(true);
-      await createRelance(detailTarget.id, { dateRelance: relanceDate, commentaire: relanceCommentaire });
-      showToast('✅ Relance programmée avec succès !');
-      setRelanceOpen(false);
-      setRelanceDate(''); setRelanceCommentaire('');
-      await refreshDetail(detailTarget.id);
-    } catch { showToast('Erreur lors de la création de la relance.', 'error'); }
-    finally { setRelanceSaving(false); }
+  const getSourceConfig = (source) => {
+    const configs = {
+      relance:  { label: 'Relance', cls: 'badge-source-relance', icon: '📞' },
+      spontane: { label: 'Contact spontané', cls: 'badge-source-spontane', icon: '💬' },
+    };
+    return configs[source];
   };
 
   // ══════════════════════════════════════════════════════════
@@ -1002,7 +1226,21 @@ const Prospects = () => {
   // ══════════════════════════════════════════════════════════
   if (pageView === 'detail' && detailTarget) {
     const p = detailTarget;
-    const sc = STATUT_COLORS[p.statut] || {};
+    
+    // Récupération des données IA
+    const iaData = p.ia || {
+      score: p.scoreIA || 0,
+      niveau_icon: '📊',
+      niveau: 'Non disponible',
+      priorite: 'Moyenne',
+      priorite_badge: 'badge-medium',
+      action_recommandee: '📋 Planifier relance standard',
+      canal_conseille: '📧 Email',
+      analyse: 'Analyse en cours...',
+      attention: null,
+    };
+
+    const formationsForSession = selectedForms.map(id => FORMATIONS.find(f => f.id === id)).filter(Boolean);
 
     return React.createElement(Layout, null,
       React.createElement('div', { className: 'det-page' },
@@ -1019,9 +1257,19 @@ const Prospects = () => {
             React.createElement('div', { className: 'det-sid-hero' },
               React.createElement('div', { className: 'det-sid-avatar' }, p.prenom[0], p.nom[0]),
               React.createElement('div', { className: 'det-sid-name' }, p.prenom, ' ', p.nom),
-              React.createElement('span', { className: 'badge det-sid-badge', style: { background: sc.bg, color: sc.color, border: `1.5px solid ${sc.border}` } }, p.statut)
+              p.statutGenere && (() => {
+                const categorie = getStatutCategorie(p.statutGenere);
+                const cfg = STATUT_GENERE_CONFIG[categorie] || {};
+                return React.createElement('div', { style: { marginTop: '8px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px' } },
+                  React.createElement('span', { style: { fontSize: '10.5px', color: '#94a3b8', fontWeight: '500', letterSpacing: '0.4px', textTransform: 'uppercase' } }, '🤖 Statut IA'),
+                  React.createElement('span', {
+                    className: 'badge',
+                    style: { background: cfg.bg, color: cfg.color, border: `1.5px solid ${cfg.border}`, display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '12px', padding: '4px 10px' },
+                    title: p.statutGenere
+                  }, cfg.icon, ' ', p.statutGenere)
+                );
+              })()
             ),
-            React.createElement('div', { className: 'det-sid-divider' }),
             React.createElement('div', { className: 'det-sid-fields' },
               React.createElement('div', { className: 'det-sid-field' },
                 React.createElement('span', { className: 'det-sid-label' }, React.createElement('i', { className: 'fa-regular fa-envelope' }), ' E-mail'),
@@ -1066,9 +1314,9 @@ const Prospects = () => {
                 React.createElement('i', { className: 'fa-solid fa-graduation-cap' }),
                 convertOpen ? 'Fermer la conversion' : 'Convertir en étudiant'
               ),
-              React.createElement('button', { className: 'det-action-btn det-action-relance', onClick: toggleRelance },
+              React.createElement('button', { className: 'det-action-btn det-action-relance', onClick: () => setRelanceModalOpen(true) },
                 React.createElement('i', { className: 'fa-solid fa-bell' }),
-                relanceOpen ? 'Fermer la relance' : 'Ajouter une relance'
+                ' Ajouter une relance'
               ),
               React.createElement('button', { className: 'det-action-btn det-action-edit', onClick: () => openEdit(p.id) },
                 React.createElement('i', { className: 'fa-solid fa-pen' }), ' Modifier'
@@ -1076,6 +1324,113 @@ const Prospects = () => {
             )
           ),
           React.createElement('div', { className: 'det-main' },
+            // ═══════════════════════════════════════════════════════════
+            // CARTE ASSISTANT IA
+            // ═══════════════════════════════════════════════════════════
+            React.createElement('div', { className: 'det-ia-card' },
+              React.createElement('div', { className: 'det-ia-header' },
+                React.createElement('i', { className: 'fa-solid fa-microchip' }),
+                React.createElement('span', null, 'Assistant IA'),
+                React.createElement('span', { className: 'det-ia-score-badge' }, 
+                  `Score: ${iaData.score}%`
+                )
+              ),
+              React.createElement('div', { className: 'det-ia-content' },
+                React.createElement('div', { className: 'det-ia-row' },
+                  React.createElement('div', { className: 'det-ia-label' },
+                    React.createElement('i', { className: 'fa-solid fa-chart-line' }),
+                    ' Score de conversion'
+                  ),
+                  React.createElement('div', { className: 'det-ia-value' },
+                    React.createElement(ProgressScore, { score: iaData.score, showBadge: false, showTooltip: false, size: 'small' })
+                  )
+                ),
+                React.createElement('div', { className: 'det-ia-row' },
+                  React.createElement('div', { className: 'det-ia-label' },
+                    React.createElement('i', { className: 'fa-solid fa-ranking-star' }),
+                    ' Niveau'
+                  ),
+                  React.createElement('div', { className: 'det-ia-value' },
+                    React.createElement('span', { className: 'det-ia-niveau' }, 
+                      iaData.niveau_icon || '📊', ' ', iaData.niveau
+                    )
+                  )
+                ),
+                React.createElement('div', { className: 'det-ia-row' },
+                  React.createElement('div', { className: 'det-ia-label' },
+                    React.createElement('i', { className: 'fa-solid fa-flag' }),
+                    ' Priorité'
+                  ),
+                  React.createElement('div', { className: 'det-ia-value' },
+                    React.createElement('span', { className: `det-ia-priorite ${iaData.priorite_badge}` },
+                      iaData.priorite
+                    )
+                  )
+                ),
+               p.statutGenere && React.createElement('div', { className: 'det-ia-row' },
+                React.createElement('div', { className: 'det-ia-label' }, React.createElement('i', { className: 'fa-solid fa-robot' }), ' Statut IA généré'),
+                React.createElement('div', { className: 'det-ia-value' }, (() => {
+                  const categorie = getStatutCategorie(p.statutGenere);
+                  const cfg = STATUT_GENERE_CONFIG[categorie] || {};
+                  return React.createElement('span', {
+                    className: 'badge',
+                    style: { background: cfg.bg, color: cfg.color, border: `1px solid ${cfg.border}`, display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '12px' },
+                    title: p.statutGenere
+                  }, cfg.icon, ' ', p.statutGenere);
+                })()
+              )
+                ),
+                React.createElement('div', { className: 'det-ia-row det-ia-action' },
+                  React.createElement('div', { className: 'det-ia-label' },
+                    React.createElement('i', { className: 'fa-solid fa-bullhorn' }),
+                    ' Action recommandée'
+                  ),
+                  React.createElement('div', { className: 'det-ia-value' },
+                    React.createElement('span', { className: 'det-ia-action-text' },
+                      iaData.action_recommandee
+                    )
+                  )
+                ),
+                React.createElement('div', { className: 'det-ia-row' },
+                  React.createElement('div', { className: 'det-ia-label' },
+                    React.createElement('i', { className: 'fa-solid fa-message' }),
+                    ' Canal conseillé'
+                  ),
+                  React.createElement('div', { className: 'det-ia-value' },
+                    React.createElement('span', { className: 'det-ia-canal' },
+                      iaData.canal_conseille
+                    )
+                  )
+                ),
+                React.createElement('div', { className: 'det-ia-row det-ia-analyse' },
+  React.createElement('div', { className: 'det-ia-label' },
+    React.createElement('i', { className: 'fa-solid fa-chart-simple' }),
+    ' Analyse IA'
+  ),
+  React.createElement('div', { className: 'det-ia-value' },
+    React.createElement('div', { className: 'det-ia-analyse-list' },
+      (iaData.analyse || "Aucune analyse particulière.").split(' | ').map((item, idx) =>
+        React.createElement('div', { key: idx, className: 'det-ia-analyse-item' },
+          React.createElement('i', { className: 'fa-solid fa-circle', style: { fontSize: '6px', marginRight: '8px', verticalAlign: 'middle', color: '#33CCFF' } }),
+          item
+        )
+      )
+    )
+  )
+),
+                iaData.attention && React.createElement('div', { className: 'det-ia-row det-ia-warning' },
+                  React.createElement('div', { className: 'det-ia-label' },
+                    React.createElement('i', { className: 'fa-solid fa-triangle-exclamation' }),
+                    ' Attention'
+                  ),
+                  React.createElement('div', { className: 'det-ia-value' },
+                    React.createElement('span', { className: 'det-ia-attention' },
+                      iaData.attention
+                    )
+                  )
+                )
+              )
+            ),
             convertOpen && React.createElement('div', { className: 'convert-box det-convert-box' },
               React.createElement('div', { className: 'convert-title' },
                 React.createElement('i', { className: 'fa-solid fa-graduation-cap' }),
@@ -1120,55 +1475,7 @@ const Prospects = () => {
                 React.createElement('button', { className: 'btn btn-cancel', onClick: toggleConvert }, 'Annuler'),
                 React.createElement('button', { className: 'btn-confirm', style: { flex: 1 }, onClick: handleConvert },
                   React.createElement('i', { className: 'fa-solid fa-check', style: { marginRight: '5px' } }),
-                  ' Confirmer la conversion'
-                )
-              )
-            ),
-            relanceOpen && React.createElement('div', { className: 'relance-box' },
-              React.createElement('div', { className: 'relance-box-title' },
-                React.createElement('i', { className: 'fa-solid fa-bell' }),
-                ' Programmer une relance',
-                React.createElement('button', { className: 'relance-box-close', onClick: toggleRelance }, React.createElement('i', { className: 'fa-solid fa-xmark' }))
-              ),
-              relanceError && React.createElement('div', { className: 'relance-error-banner' },
-                React.createElement('i', { className: 'fa-solid fa-triangle-exclamation' }),
-                ' ',
-                relanceError
-              ),
-              React.createElement('div', { className: 'relance-field' },
-                React.createElement('label', { className: 'relance-label' },
-                  React.createElement('i', { className: 'fa-regular fa-calendar' }),
-                  ' Date de relance',
-                  React.createElement('span', { className: 'required-star' }, '*')
-                ),
-                React.createElement('input', {
-                  type: 'date',
-                  className: 'relance-input',
-                  value: relanceDate,
-                  min: new Date().toISOString().split('T')[0],
-                  onChange: e => { setRelanceDate(e.target.value); setRelanceError(''); }
-                })
-              ),
-              React.createElement('div', { className: 'relance-field' },
-                React.createElement('label', { className: 'relance-label' },
-                  React.createElement('i', { className: 'fa-regular fa-comment' }),
-                  ' Commentaire',
-                  React.createElement('span', { className: 'optional-tag' }, 'optionnel')
-                ),
-                React.createElement('textarea', {
-                  className: 'relance-textarea',
-                  placeholder: 'Ex : Rappeler pour confirmer son intérêt…',
-                  rows: 3,
-                  value: relanceCommentaire,
-                  onChange: e => setRelanceCommentaire(e.target.value)
-                })
-              ),
-              React.createElement('div', { className: 'relance-box-footer' },
-                React.createElement('button', { className: 'btn-relance-cancel', onClick: toggleRelance, disabled: relanceSaving }, 'Annuler'),
-                React.createElement('button', { className: 'btn-relance-save', onClick: handleCreateRelance, disabled: relanceSaving },
-                  relanceSaving ?
-                    React.createElement(React.Fragment, null, React.createElement('i', { className: 'fa-solid fa-spinner fa-spin' }), ' Enregistrement…') :
-                    React.createElement(React.Fragment, null, React.createElement('i', { className: 'fa-solid fa-check' }), ' Enregistrer')
+                  ' Suivant'
                 )
               )
             ),
@@ -1205,7 +1512,21 @@ const Prospects = () => {
               ),
               React.createElement('div', { className: 'det-fields-grid' },
                 React.createElement('div', { className: 'det-field' }, React.createElement('span', { className: 'det-field-label' }, 'Source'), React.createElement('span', { className: 'det-field-val' }, React.createElement('span', { className: 'src-tag' }, p.source || '—'))),
-                React.createElement('div', { className: 'det-field' }, React.createElement('span', { className: 'det-field-label' }, 'Formation souhaitée'), React.createElement('span', { className: 'det-field-val' }, p.formationLabel || '—')),
+                React.createElement('div', { className: 'det-field' }, 
+                  React.createElement('span', { className: 'det-field-label' }, 'Formation(s) souhaitée(s)'), 
+                  React.createElement('div', { className: 'det-field-val' }, 
+                    p.formations_list && p.formations_list.length > 0 ?
+                      React.createElement('div', { className: 'formations-list' },
+                        p.formations_list.map(f => 
+                          React.createElement('span', { key: f.id, className: 'formation-badge' }, 
+                            f.intitule,
+                            f.duree && React.createElement('span', { className: 'formation-duree' }, f.duree)
+                          )
+                        )
+                      ) :
+                      React.createElement('span', { style: { color: '#94a3b8' } }, '—')
+                  )
+                ),
                 React.createElement('div', { className: 'det-field' }, React.createElement('span', { className: 'det-field-label' }, 'Niveau estimé'), React.createElement('span', { className: 'det-field-val' }, p.niveau || '—')),
                 React.createElement('div', { className: 'det-field' }, React.createElement('span', { className: 'det-field-label' }, 'Mode préféré'), React.createElement('span', { className: 'det-field-val' }, p.modePreference || '—')),
                 React.createElement('div', { className: 'det-field' }, React.createElement('span', { className: 'det-field-label' }, 'Canal de contact'), React.createElement('span', { className: 'det-field-val' }, p.canalContact || '—'))
@@ -1217,7 +1538,6 @@ const Prospects = () => {
                 ' Suivi du prospect'
               ),
               React.createElement('div', { className: 'det-fields-grid' },
-                React.createElement('div', { className: 'det-field' }, React.createElement('span', { className: 'det-field-label' }, 'Statut'), React.createElement('span', { className: 'det-field-val' }, React.createElement('span', { className: 'badge', style: { background: sc.bg, color: sc.color, border: `1px solid ${sc.border}` } }, p.statut))),
                 React.createElement('div', { className: 'det-field' }, React.createElement('span', { className: 'det-field-label' }, 'Date de création'), React.createElement('span', { className: 'det-field-val' }, p.date)),
                 React.createElement('div', { className: 'det-field' }, React.createElement('span', { className: 'det-field-label' }, 'Responsable'), React.createElement('span', { className: 'det-field-val' }, p.responsable || '—'))
               )
@@ -1229,92 +1549,344 @@ const Prospects = () => {
               ),
               React.createElement('div', { className: 'notes-box' }, p.commentaires)
             ) : null,
-            p.historiques && p.historiques.length > 0 && React.createElement('div', { className: 'det-section-card' },
-              React.createElement('div', { className: 'det-section-header' },
-                React.createElement('i', { className: 'fa-solid fa-clock-rotate-left' }),
-                ' Historique des échanges',
-                React.createElement('span', { style: { marginLeft: 'auto', fontSize: '11.5px', fontWeight: '700', background: 'rgba(51,204,255,.12)', color: '#1A7A99', border: '1px solid rgba(51,204,255,.25)', borderRadius: '12px', padding: '2px 10px' } },
-                  p.historiques.length, ' échange', p.historiques.length > 1 ? 's' : ''
+            React.createElement('div', { className: 'det-section-card' },
+              React.createElement('div', { className: 'det-section-header', style: { justifyContent: 'space-between' } },
+                React.createElement('div', { style: { display: 'flex', alignItems: 'center', gap: '12px' } },
+                  React.createElement('i', { className: 'fa-solid fa-clock-rotate-left' }),
+                  ' Historique des échanges',
+                  React.createElement('span', { style: { fontSize: '11.5px', fontWeight: '700', background: 'rgba(51,204,255,.12)', color: '#1A7A99', border: '1px solid rgba(51,204,255,.25)', borderRadius: '12px', padding: '2px 10px' } },
+                    p.historiques?.length || 0, ' échange', (p.historiques?.length || 0) > 1 ? 's' : ''
+                  )
+                ),
+                React.createElement('button', {
+                  onClick: () => setShowEchangeModal(true),
+                  style: { background: '#EFF6FF', color: '#3B82F6', border: '1.5px solid #BFDBFE', padding: '6px 14px', borderRadius: '8px', fontSize: '12px', fontWeight: '500', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }
+                },
+                  React.createElement('i', { className: 'fa-solid fa-plus' }),
+                  ' Nouvel échange'
                 )
               ),
-              React.createElement('div', { className: 'histo-timeline' },
-                p.historiques.map((h, idx) => {
-                  const TYPE_CONFIG = {
-                    appel: { icon: 'fa-phone', color: '#10b981', bg: '#d1fae5', border: '#6ee7b7', label: 'Appel téléphonique' },
-                    email: { icon: 'fa-envelope', color: '#3b82f6', bg: '#dbeafe', border: '#93c5fd', label: 'Email' },
-                    rdv: { icon: 'fa-calendar-check', color: '#8b5cf6', bg: '#ede9fe', border: '#c4b5fd', label: 'Rendez-vous' },
-                    message: { icon: 'fa-comment', color: '#f59e0b', bg: '#fef3c7', border: '#fcd34d', label: 'Message WhatsApp' },
-                    autre: { icon: 'fa-circle-info', color: '#64748b', bg: '#f1f5f9', border: '#cbd5e1', label: 'Autre' },
-                  };
-                  const cfg = TYPE_CONFIG[h.type_echange] || TYPE_CONFIG.autre;
-                  const dateStr = h.date_echange
-                    ? new Date(h.date_echange).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
-                    : '—';
-                  const isLast = idx === p.historiques.length - 1;
+              React.createElement('p', { style: { fontSize: '12.5px', color: '#94a3b8', marginBottom: '12px', marginTop: '-4px' } },
+                'Consultez l\'historique complet ou filtrez les relances selon leur source.'
+              ),
+              React.createElement('div', { className: 'hist-filter-bar' },
+                React.createElement('button', {
+                  className: `hist-filter-btn hist-filter-btn--tous${historiqueFiltreSource === 'tous' ? ' hist-filter-btn--active' : ''}`,
+                  onClick: () => { setHistoriqueFiltreSource('tous'); setHistoriquePage(1); }
+                },
+                  React.createElement('i', { className: 'fa-solid fa-list' }),
+                  ' Tous les échanges',
+                  React.createElement('span', { className: 'hist-filter-count' },
+                    p.historiques?.length || 0
+                  )
+                ),
+                React.createElement('button', {
+                  className: `hist-filter-btn hist-filter-btn--spontane${historiqueFiltreSource === 'spontane' ? ' hist-filter-btn--active' : ''}`,
+                  onClick: () => { setHistoriqueFiltreSource('spontane'); setHistoriquePage(1); }
+                },
+                  React.createElement('i', { className: 'fa-solid fa-user' }),
+                  ' Relances : Contact spontané',
+                  React.createElement('span', { className: 'hist-filter-count' },
+                    p.historiques?.filter(h => h.source === 'spontane').length || 0
+                  )
+                ),
+                React.createElement('button', {
+                  className: `hist-filter-btn hist-filter-btn--relance${historiqueFiltreSource === 'relance' ? ' hist-filter-btn--active' : ''}`,
+                  onClick: () => { setHistoriqueFiltreSource('relance'); setHistoriquePage(1); }
+                },
+                  React.createElement('i', { className: 'fa-solid fa-rotate' }),
+                  ' Relances : Relance',
+                  React.createElement('span', { className: 'hist-filter-count' },
+                    p.historiques?.filter(h => h.source === 'relance').length || 0
+                  )
+                )
+              ),
+              React.createElement('div', { className: 'echanges-timeline' },
+                (() => {
+                  const historiquesFiltrés = historiqueFiltreSource === 'tous'
+                    ? (p.historiques || [])
+                    : historiqueFiltreSource === 'spontane'
+                      ? (p.historiques || []).filter(h => h.source === 'spontane')
+                      : (p.historiques || []).filter(h => h.source === 'relance');
 
-                  return React.createElement('div', { key: h.id, className: 'histo-row' },
-                    React.createElement('div', { className: 'histo-left' },
-                      React.createElement('div', { className: 'histo-dot', style: { background: cfg.bg, border: `2px solid ${cfg.border}`, color: cfg.color } },
-                        React.createElement('i', { className: `fa-solid ${cfg.icon}` })
-                      ),
-                      !isLast && React.createElement('div', { className: 'histo-line' })
-                    ),
-                    React.createElement('div', { className: 'histo-card', style: { borderLeft: `3px solid ${cfg.border}` } },
-                      React.createElement('div', { className: 'histo-card-top' },
-                        React.createElement('span', { className: 'histo-badge', style: { background: cfg.bg, color: cfg.color, border: `1px solid ${cfg.border}` } },
-                          React.createElement('i', { className: `fa-solid ${cfg.icon}`, style: { fontSize: '10px' } }),
-                          ' ',
-                          cfg.label
+                  if (historiquesFiltrés.length === 0) {
+                    return React.createElement('div', { className: 'empty-state', style: { padding: '30px', textAlign: 'center' } },
+                      React.createElement('i', { className: 'fa-solid fa-inbox' }),
+                      React.createElement('p', null, 'Aucun échange trouvé pour ce filtre.')
+                    );
+                  }
+
+                  const totalHist = historiquesFiltrés.length;
+                  const totalHistPages = Math.max(1, Math.ceil(totalHist / HIST_PER_PAGE));
+                  const safePage = Math.min(historiquePage, totalHistPages);
+                  const histSlice = historiquesFiltrés.slice((safePage - 1) * HIST_PER_PAGE, safePage * HIST_PER_PAGE);
+
+                  const pageNumbers = Array.from({ length: totalHistPages }, (_, i) => i + 1);
+
+                  return React.createElement(React.Fragment, null,
+                    histSlice.map((h, idx) => {
+                      const typeCfg = getTypeConfig(h.type_echange);
+                      const notesCfg = getNotesConfig(h.notes);
+                      const sourceCfg = getSourceConfig(h.source);
+                      const isLast = idx === histSlice.length - 1;
+
+                      const dateStr = h.date_echange
+                        ? new Date(h.date_echange).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+                        : '—';
+
+                      const formationsDisplay = h.formations_list && h.formations_list.length > 0
+                        ? h.formations_list.map(f => f.intitule).join(', ')
+                        : h.formations_noms || '';
+
+                      return React.createElement('div', { key: h.id, className: 'echange-timeline-row' },
+                        React.createElement('div', { className: 'echange-timeline-left' },
+                          React.createElement('div', { className: 'echange-timeline-dot', style: { background: typeCfg.bg, border: `2px solid ${typeCfg.border}`, color: typeCfg.color } },
+                            React.createElement('i', { className: `fa-solid ${typeCfg.icon}` })
+                          ),
+                          !isLast && React.createElement('div', { className: 'echange-timeline-line' })
                         ),
-                        h.utilisateur_nom && React.createElement('span', { className: 'histo-meta' },
-                          React.createElement('i', { className: 'fa-solid fa-user-tie' }),
-                          ' ',
-                          h.utilisateur_nom
+                        React.createElement('div', { className: 'echange-timeline-card', style: { borderLeft: `3px solid ${typeCfg.border}`, position: 'relative' } },
+                          React.createElement('button', {
+                            onClick: () => handleDeleteEchange(h.id),
+                            disabled: deletingEchange,
+                            style: {
+                              position: 'absolute',
+                              top: '8px',
+                              right: '8px',
+                              background: 'transparent',
+                              border: 'none',
+                              color: '#cbd5e1',
+                              cursor: 'pointer',
+                              fontSize: '12px',
+                              padding: '6px',
+                              borderRadius: '6px',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              transition: 'all 0.2s'
+                            },
+                            onMouseEnter: (e) => { e.currentTarget.style.color = '#ef4444'; e.currentTarget.style.background = 'rgba(239, 68, 68, 0.1)'; },
+                            onMouseLeave: (e) => { e.currentTarget.style.color = '#cbd5e1'; e.currentTarget.style.background = 'transparent'; },
+                            title: 'Supprimer cet échange'
+                          },
+                            React.createElement('i', { className: 'fa-solid fa-trash' })
+                          ),
+                          React.createElement('div', { className: 'echange-card-header' },
+                            React.createElement('span', { className: 'echange-type-badge', style: { background: typeCfg.bg, color: typeCfg.color, border: `1px solid ${typeCfg.border}` } },
+                              React.createElement('i', { className: `fa-solid ${typeCfg.icon}` }),
+                              ' ',
+                              typeCfg.label
+                            )
+                          ),
+                          React.createElement('div', { className: 'echange-tags-container' },
+                            formationsDisplay && React.createElement('span', { className: 'echange-tag echange-tag-formation' },
+                              React.createElement('i', { className: 'fa-solid fa-graduation-cap' }),
+                              ' Formations : ',
+                              React.createElement('strong', null, formationsDisplay)
+                            ),
+                            sourceCfg && React.createElement('span', { className: `echange-tag ${sourceCfg.cls}` },
+                              React.createElement('i', { className: 'fa-solid fa-tag' }),
+                              ' Source : ',
+                              React.createElement('strong', null, sourceCfg.label)
+                            ),
+                            notesCfg && React.createElement('span', { className: `echange-tag ${notesCfg.cls}` },
+                              React.createElement('span', null, notesCfg.icon),
+                              ' Niveau : ',
+                              React.createElement('strong', null, notesCfg.label)
+                            )
+                          ),
+                          React.createElement('div', { className: 'echange-date' },
+                            React.createElement('i', { className: 'fa-regular fa-calendar' }),
+                            React.createElement('span', null, dateStr),
+                            h.utilisateur_nom && React.createElement(React.Fragment, null,
+                              React.createElement('span', { style: { color: '#cbd5e1', margin: '0 4px' } }, '•'),
+                              React.createElement('i', { className: 'fa-solid fa-user-tie', style: { color: '#94a3b8', fontSize: '11px' } }),
+                              React.createElement('span', { style: { marginLeft: '3px' } }, h.utilisateur_nom)
+                            )
+                          ),
+                          h.contenu && React.createElement('div', { className: 'echange-content' },
+                            React.createElement('p', { className: 'echange-message' }, h.contenu)
+                          )
                         )
+                      );
+                    }),
+                    totalHistPages > 1 && React.createElement('div', { className: 'hist-pagination' },
+                      React.createElement('span', { className: 'hist-pagination-info' },
+                        `Affichage de ${(safePage - 1) * HIST_PER_PAGE + 1} à ${Math.min(safePage * HIST_PER_PAGE, totalHist)} sur ${totalHist} échanges`
                       ),
-                      React.createElement('div', { className: 'histo-content' },
-                        React.createElement('div', { className: 'histo-date' },
-                          React.createElement('i', { className: 'fa-regular fa-calendar' }),
-                          React.createElement('span', null, dateStr)
+                      React.createElement('div', { className: 'hist-pagination-controls' },
+                        React.createElement('button', {
+                          className: 'hist-pg-btn',
+                          disabled: safePage === 1,
+                          onClick: () => setHistoriquePage(1)
+                        }, React.createElement('i', { className: 'fa-solid fa-angles-left' })),
+                        React.createElement('button', {
+                          className: 'hist-pg-btn',
+                          disabled: safePage === 1,
+                          onClick: () => setHistoriquePage(p => Math.max(1, p - 1))
+                        }, React.createElement('i', { className: 'fa-solid fa-angle-left' })),
+                        pageNumbers.map(n =>
+                          React.createElement('button', {
+                            key: n,
+                            className: `hist-pg-btn${safePage === n ? ' active' : ''}`,
+                            onClick: () => setHistoriquePage(n)
+                          }, n)
                         ),
-                        React.createElement('div', { className: 'histo-text' },
-                          h.contenu
-                            ? (() => {
-                                const parts = h.contenu.split(/Notes\s*:/i);
-                                if (parts.length > 1) {
-                                  return React.createElement(React.Fragment, null,
-                                    React.createElement('div', null, parts[0].trim()),
-                                    React.createElement('div', { className: 'histo-notes' },
-                                      React.createElement('span', { className: 'histo-notes-label' }, 'Notes :'),
-                                      ' ', parts[1].trim()
-                                    )
-                                  );
-                                }
-                                return h.contenu;
-                              })()
-                            : React.createElement('span', { style: { color: '#94a3b8', fontStyle: 'italic' } }, 'Aucun détail fourni')
-                        )
+                        React.createElement('button', {
+                          className: 'hist-pg-btn',
+                          disabled: safePage === totalHistPages,
+                          onClick: () => setHistoriquePage(p => Math.min(totalHistPages, p + 1))
+                        }, React.createElement('i', { className: 'fa-solid fa-angle-right' })),
+                        React.createElement('button', {
+                          className: 'hist-pg-btn',
+                          disabled: safePage === totalHistPages,
+                          onClick: () => setHistoriquePage(totalHistPages)
+                        }, React.createElement('i', { className: 'fa-solid fa-angles-right' }))
+                      ),
+                      React.createElement('div', { className: 'hist-perpage-select' },
+                        React.createElement('span', null, `${HIST_PER_PAGE} par page`)
                       )
                     )
                   );
-                })
+                })()
               )
+            ),
+            React.createElement(ProspectRelances, {
+              prospectId: p.id,
+              prospectNom: p.prenom + ' ' + p.nom,
+              formations_list: p.formations_list || [],
+              onHistoriqueUpdated: function() { refreshDetail(p.id); }
+            })
+          )
+        )
+      ),
+      React.createElement(RelanceModal, {
+        isOpen: relanceModalOpen,
+        onClose: () => setRelanceModalOpen(false),
+        onSave: handleCreateRelance,
+        title: "Programmer une relance",
+        loading: relanceModalLoading,
+        formations: p.formations_list || [],
+      }),
+      // ══════════════════════════════════════════════════════════════════════════════
+      // MODAL ÉCHANGE SPONTANÉ - AVEC L'OPTION "PERDU"
+      // ══════════════════════════════════════════════════════════════════════════════
+      showEchangeModal && React.createElement('div', { className: 'relance-modal-overlay', onClick: () => setShowEchangeModal(false) },
+        React.createElement('div', { className: 'relance-modal-card', onClick: e => e.stopPropagation() },
+          React.createElement('div', { className: 'relance-modal-header' },
+            React.createElement('div', { className: 'relance-modal-icon' },
+              React.createElement('i', { className: 'fa-solid fa-comment-dots' })
+            ),
+            React.createElement('h3', { className: 'relance-modal-title' }, 'Nouvel échange'),
+            React.createElement('button', { className: 'relance-modal-close', onClick: () => setShowEchangeModal(false) },
+              React.createElement('i', { className: 'fa-solid fa-xmark' })
+            )
+          ),
+          React.createElement('div', { className: 'relance-modal-body' },
+            React.createElement('p', { className: 'ok-prompt-info' },
+              React.createElement('i', { className: 'fa-solid fa-circle-info' }),
+              ' Échange spontané pour ', React.createElement('strong', null, p.prenom, ' ', p.nom)
+            ),
+            React.createElement('div', { className: 'relance-field' },
+              React.createElement('label', { className: 'relance-label' },
+                React.createElement('i', { className: 'fa-solid fa-phone' }), ' Type d\'échange'
+              ),
+              React.createElement('div', { className: 'echange-type-radios' },
+                ['appel', 'email', 'message', 'rdv', 'autre'].map(type =>
+                  React.createElement('label', { key: type, className: `echange-type-radio ${echangeType === type ? 'active' : ''}` },
+                    React.createElement('input', { type: 'radio', name: 'echange-type', value: type, checked: echangeType === type, onChange: () => setEchangeType(type) }),
+                    type === 'appel' ? 'Appel' : type === 'email' ? 'Email' : type === 'message' ? 'WhatsApp' : type === 'rdv' ? 'Rendez-vous' : 'Autre'
+                  )
+                )
+              )
+            ),
+            p.formations_list && p.formations_list.length > 0 && React.createElement('div', { className: 'relance-field' },
+              React.createElement('label', { className: 'relance-label' },
+                React.createElement('i', { className: 'fa-solid fa-graduation-cap' }), ' Formations concernées ', React.createElement('span', { className: 'optional-tag' }, 'optionnel')
+              ),
+              React.createElement('div', { className: 'formations-checkboxes' },
+                p.formations_list.map(f =>
+                  React.createElement('label', { key: f.id, className: 'checkbox-item' },
+                    React.createElement('input', { type: 'checkbox', checked: echangeFormations.includes(f.id), onChange: () => {
+                      setEchangeFormations(prev => prev.includes(f.id) ? prev.filter(id => id !== f.id) : [...prev, f.id]);
+                    } }),
+                    React.createElement('span', { className: 'checkbox-label' }, f.intitule)
+                  )
+                )
+              ),
+              echangeFormations.length > 0 && React.createElement('div', { className: 'selected-formations' },
+                React.createElement('small', null,
+                  React.createElement('i', { className: 'fa-solid fa-check' }),
+                  ' ', echangeFormations.length, ' formation', echangeFormations.length > 1 ? 's' : '', ' sélectionnée', echangeFormations.length > 1 ? 's' : ''
+                )
+              )
+            ),
+            React.createElement('div', { className: 'relance-field' },
+              React.createElement('label', { className: 'relance-label' },
+                React.createElement('i', { className: 'fa-solid fa-fire' }), ' Niveau d\'intérêt ', React.createElement('span', { className: 'optional-tag' }, 'optionnel')
+              ),
+              // ✅ SELECT AVEC L'OPTION "PERDU" AJOUTÉE
+              React.createElement('select', { className: 'relance-input', value: echangeNotes, onChange: e => setEchangeNotes(e.target.value) },
+                React.createElement('option', { value: '' }, '— Non renseigné —'),
+                React.createElement('option', { value: 'chaud' }, '🔥 Très intéressé'),
+                React.createElement('option', { value: 'moyen' }, '🤔 Intéressé moyen'),
+                React.createElement('option', { value: 'froid' }, '❄️ Pas intéressé'),
+                React.createElement('option', { value: 'perdu' }, '🚫 Perdu')
+              )
+            ),
+            React.createElement('div', { className: 'relance-field' },
+              React.createElement('label', { className: 'relance-label' },
+                React.createElement('i', { className: 'fa-regular fa-comment' }), ' Résumé de l\'échange ', React.createElement('span', { className: 'required-star' }, '*')
+              ),
+              React.createElement('textarea', {
+                className: 'relance-textarea',
+                rows: 3,
+                placeholder: 'Ex: Le prospect demande les prix, souhaite s\'inscrire à la formation...',
+                value: echangeContenu,
+                onChange: e => setEchangeContenu(e.target.value)
+              })
+            )
+          ),
+          React.createElement('div', { className: 'relance-modal-footer' },
+            React.createElement('button', { className: 'btn-relance-cancel', onClick: () => setShowEchangeModal(false), disabled: echangeSaving }, 'Annuler'),
+            React.createElement('button', { className: 'btn-relance-save', onClick: handleAddEchange, disabled: echangeSaving || !echangeContenu.trim() },
+              echangeSaving ?
+                React.createElement(React.Fragment, null,
+                  React.createElement('i', { className: 'fa-solid fa-spinner fa-spin' }),
+                  ' Enregistrement…'
+                ) :
+                React.createElement(React.Fragment, null,
+                  React.createElement('i', { className: 'fa-solid fa-check' }),
+                  ' Enregistrer'
+                )
             )
           )
         )
       ),
+      React.createElement(SessionSelectionModal, {
+        isOpen: showSessionSelection,
+        onClose: () => setShowSessionSelection(false),
+        onConfirm: handleSessionConfirm,
+        formations: formationsForSession,
+        prospectNom: `${detailTarget?.prenom} ${detailTarget?.nom}`
+      }),
       React.createElement(DrawerPanel, { drawerOpen: drawerOpen, drawerMode: drawerMode, drawerTarget: drawerTarget, closeDrawer: closeDrawer, saveDrawer: saveDrawer, saving: saving, formRef: formRef, FORMATIONS: FORMATIONS }),
       React.createElement(DeleteModal, { showDeleteModal: showDeleteModal, deleteTarget: deleteTarget, closeDelete: closeDelete, confirmDelete: confirmDelete }),
-      React.createElement(ConfirmConvertModal, { show: showConfirmConvert, detailTarget: detailTarget, selectedForms: selectedForms, convertData: convertData, FORMATIONS: FORMATIONS, onCancel: () => setShowConfirmConvert(false), onConfirm: confirmConvert, converting: converting }),
+      React.createElement(ConfirmConvertModal, { show: showConfirmConvert, detailTarget: detailTarget, selectedForms: selectedForms, convertData: convertData, FORMATIONS: FORMATIONS, onCancel: function() { setShowConfirmConvert(false); }, onConfirm: confirmConvert, converting: converting }),
       React.createElement(Toast, { toast: toast })
     );
   }
-
+  
   // ══════════════════════════════════════════════════════════
   // PAGE LISTE
   // ══════════════════════════════════════════════════════════
-  const hasActiveFilters = filterStatut !== 'Tous' || filterSource !== 'Toutes' || filterFormation !== 'Toutes' || !!filterDateDebut || !!filterDateFin;
-  const clearAllFilters = () => { setFilterStatut('Tous'); setFilterSource('Toutes'); setFilterFormation('Toutes'); setFilterDateDebut(''); setFilterDateFin(''); setDateFilterOpen(false); setCurrentPage(1); };
+  const hasActiveFilters = filterSource !== 'Toutes' || filterFormation !== 'Toutes' || filterScoreIA !== 'all' || !!filterDateDebut || !!filterDateFin;
+  const clearAllFilters = () => { setFilterSource('Toutes'); setFilterFormation('Toutes'); setFilterScoreIA('all'); setFilterDateDebut(''); setFilterDateFin(''); setDateFilterOpen(false); setCurrentPage(1); };
+
+  const getScoreFilterLabel = () => {
+    const opt = SCORE_FILTER_OPTIONS.find(o => o.value === filterScoreIA);
+    return opt ? opt.label : 'Tous les scores';
+  };
 
   return React.createElement(Layout, null,
     React.createElement('div', { className: 'prsp-header' },
@@ -1343,35 +1915,35 @@ const Prospects = () => {
     ),
     React.createElement('div', { className: 'filters-row' },
       React.createElement('div', { className: 'filters-left' },
-        React.createElement('select', { className: 'filter-sel', value: filterStatut, onChange: e => { setFilterStatut(e.target.value); setCurrentPage(1); } },
-          React.createElement('option', { value: 'Tous' }, 'Tous les statuts'),
-          React.createElement('option', null, 'Nouveau'),
-          React.createElement('option', null, 'Contacté'),
-          React.createElement('option', null, 'Intéressé'),
-          React.createElement('option', null, 'Converti'),
-          React.createElement('option', null, 'Perdu')
-        ),
-        React.createElement('select', { className: 'filter-sel', value: filterSource, onChange: e => { setFilterSource(e.target.value); setCurrentPage(1); } },
-          React.createElement('option', { value: 'Toutes' }, 'Toutes les sources'),
-          React.createElement('option', null, 'Facebook'),
-          React.createElement('option', null, 'Instagram'),
-          React.createElement('option', null, 'TikTok'),
-          React.createElement('option', null, 'LinkedIn'),
-          React.createElement('option', null, 'Google'),
-          React.createElement('option', null, 'Site web'),
-          React.createElement('option', null, 'Recommandation'),
-          React.createElement('option', null, 'Appel entrant'),
-          React.createElement('option', null, 'Autre')
-        ),
-        React.createElement(FormationFilterDropdown, {
-          value: filterFormation,
-          onChange: (val) => { setFilterFormation(val); setCurrentPage(1); },
-          formations: FORMATIONS
-        }),
-        React.createElement('button', { className: `btn btn-sort ${sortAlpha ? 'active' : ''}`, onClick: () => setSortAlpha(v => !v) },
-          React.createElement('i', { className: 'fa-solid fa-arrow-down-a-z' }),
-          ' A → Z'
-        ),
+  // ✅ BOUTON TRI EN PREMIER
+  React.createElement('button', { className: `btn btn-sort ${sortAlpha ? 'active' : ''}`, onClick: () => setSortAlpha(v => !v) },
+    React.createElement('i', { className: 'fa-solid fa-arrow-down-a-z' }),
+    ' A → Z'
+  ),
+  React.createElement('select', { className: 'filter-sel', value: filterSource, onChange: e => { setFilterSource(e.target.value); setCurrentPage(1); } },
+    React.createElement('option', { value: 'Toutes' }, 'Toutes les sources'),
+    React.createElement('option', null, 'Facebook'),
+    React.createElement('option', null, 'Instagram'),
+    React.createElement('option', null, 'TikTok'),
+    React.createElement('option', null, 'LinkedIn'),
+    React.createElement('option', null, 'Google'),
+    React.createElement('option', null, 'Site web'),
+    React.createElement('option', null, 'Recommandation'),
+    React.createElement('option', null, 'Appel entrant'),
+    React.createElement('option', null, 'Autre')
+  ),
+  React.createElement(FormationFilterDropdown, {
+    value: filterFormation,
+    onChange: (val) => { setFilterFormation(val); setCurrentPage(1); },
+    formations: FORMATIONS
+  }),
+  React.createElement('select', { className: 'filter-sel filter-score', value: filterScoreIA, onChange: e => { setFilterScoreIA(e.target.value); setCurrentPage(1); } },
+    React.createElement('option', { value: 'all' }, 'Tous les scores'),
+    React.createElement('option', { value: 'high' }, '🔥 Très intéressé (≥76%)'),
+    React.createElement('option', { value: 'medium' }, '🟡 Intéressé moyen (40-75%)'),
+    React.createElement('option', { value: 'low' }, '❄️ Pas intéressé (5-39%)'),
+    React.createElement('option', { value: 'lost' }, '🚫 Perdu (<5%)')
+  ),
         React.createElement('div', { className: 'date-filter-wrap' },
           React.createElement('button', {
             className: `btn btn-date-filter${(filterDateDebut || filterDateFin) ? ' active' : ''}`,
@@ -1413,15 +1985,11 @@ const Prospects = () => {
         )
       ),
     ),
-    React.createElement('div', { className: 'table-card', style: { overflow: 'visible' } },
+    React.createElement('div', { className: 'table-card' },
       React.createElement('div', { className: 'table-top' },
         React.createElement('strong', null, filtered.length),
         ' prospect', filtered.length !== 1 ? 's' : '', ' trouvé', filtered.length !== 1 ? 's' : '',
         hasActiveFilters && React.createElement('div', { className: 'active-filters' },
-          filterStatut !== 'Tous' && React.createElement('span', { className: 'filter-badge' },
-            React.createElement('i', { className: 'fa-solid fa-circle-dot', style: { fontSize: '9px' } }),
-            ' Statut : ', filterStatut
-          ),
           filterSource !== 'Toutes' && React.createElement('span', { className: 'filter-badge' },
             React.createElement('i', { className: 'fa-solid fa-circle-dot', style: { fontSize: '9px' } }),
             ' Source : ', filterSource
@@ -1429,6 +1997,10 @@ const Prospects = () => {
           filterFormation !== 'Toutes' && React.createElement('span', { className: 'filter-badge' },
             React.createElement('i', { className: 'fa-solid fa-circle-dot', style: { fontSize: '9px' } }),
             ' Formation : ', FORMATIONS.find(f => String(f.id) === filterFormation)?.label || filterFormation
+          ),
+          filterScoreIA !== 'all' && React.createElement('span', { className: 'filter-badge filter-score-badge' },
+            React.createElement('i', { className: 'fa-solid fa-chart-simple', style: { fontSize: '9px' } }),
+            ' Score : ', getScoreFilterLabel()
           ),
           (filterDateDebut || filterDateFin) && React.createElement('span', { className: 'filter-badge' },
             React.createElement('i', { className: 'fa-regular fa-calendar', style: { fontSize: '10px' } }),
@@ -1470,15 +2042,15 @@ const Prospects = () => {
                 React.createElement('th', null, 'Nom & Prénom'),
                 React.createElement('th', null, 'Contact'),
                 React.createElement('th', null, 'Formation souhaitée'),
-                React.createElement('th', null, 'Statut'),
                 React.createElement('th', null, 'Source'),
+                React.createElement('th', { className: 'th-score' }, 'Score IA'),
+                React.createElement('th', { className: 'th-statut-genere' }, 'Statut IA'),
                 React.createElement('th', null, 'Date'),
                 React.createElement('th', { style: { textAlign: 'center' } }, 'Actions')
               )
             ),
             React.createElement('tbody', null,
               currentSlice.map((p, i) => {
-                const sc = STATUT_COLORS[p.statut] || {};
                 const isSelected = selectedIds.has(p.id);
                 return React.createElement('tr', { key: p.id, className: isSelected ? 'row-selected' : '' },
                   React.createElement('td', { className: 'td-check', onClick: e => e.stopPropagation() },
@@ -1489,21 +2061,76 @@ const Prospects = () => {
                       onChange: () => toggleSelect(p.id)
                     })
                   ),
-                  React.createElement('td', { className: 'td-num' }, (safePage - 1) * PER_PAGE + i + 1),
+                  React.createElement('td', { className: 'td-num' }, (currentPage - 1) * PER_PAGE + i + 1),
                   React.createElement('td', null,
-                    React.createElement('div', { className: 'td-name' }, p.nom, ' ', p.prenom),
+                    React.createElement('div', { className: 'td-name' }, p.nom, ' ', p.prenom)
                   ),
                   React.createElement('td', null,
                     React.createElement('div', { className: 'td-sub' }, p.email),
                     React.createElement('div', { className: 'td-sub' }, p.tel)
                   ),
-                  React.createElement('td', { className: 'td-sub' }, p.formationLabel || '—'),
-                  React.createElement('td', null,
-                    React.createElement('span', { className: 'badge', style: { background: sc.bg, color: sc.color, border: `1px solid ${sc.border}` } }, p.statut)
-                  ),
+                  
+React.createElement('td', null,
+  React.createElement('div', { className: 'formations-list-compact' },
+    (() => {
+      // Récupérer les IDs des formations
+      let formationIds = p.formations_souhaitees || p.formations || p.formations_ids || [];
+      
+      // Convertir en objets en utilisant FORMATIONS (state chargé depuis API)
+      let formationsToShow = formationIds
+        .map(id => {
+          const numericId = typeof id === 'string' ? parseInt(id, 10) : id;
+          return FORMATIONS.find(f => f.id === numericId);
+        })
+        .filter(f => f);
+      
+      if (formationsToShow.length === 0) {
+        return React.createElement('span', { className: 'no-formation' }, '—');
+      }
+      
+      const displayFormations = formationsToShow.slice(0, 2);
+      const remainingCount = formationsToShow.length - 2;
+      
+      return React.createElement(React.Fragment, null,
+        displayFormations.map(f => 
+          React.createElement('span', { key: f.id, className: 'formation-badge-compact' }, 
+            f.label || f.intitule || '—'
+          )
+        ),
+        remainingCount > 0 && React.createElement('span', { 
+          className: 'extra-count-badge',
+          key: 'extra',
+          title: formationsToShow.slice(2).map(f => f.label || f.intitule).join(', ')
+        }, 
+          '+' + remainingCount
+        )
+      );
+    })()
+  )
+),
                   React.createElement('td', null,
                     React.createElement('span', { className: 'src-tag' }, p.source)
                   ),
+                  React.createElement('td', { className: 'td-score' },
+                    React.createElement(ProgressScore, { score: p.scoreIA || 0, showBadge: true, showTooltip: true, size: 'small' })
+                  ),
+                  React.createElement('td', { className: 'td-statut-genere' }, (() => {
+                    const sg = p.statutGenere;
+                    if (!sg) return React.createElement('span', { style: { color: '#94a3b8', fontSize: '12px' } }, '—');
+                    
+                    let categorie;
+                    if (p.scoreIA >= 76) categorie = 'Très intéressé';
+                    else if (p.scoreIA >= 40) categorie = 'Intéressé moyen';
+                    else if (p.scoreIA >= 5) categorie = 'Pas intéressé';
+                    else categorie = 'Perdu';
+                    
+                    const cfg = STATUT_GENERE_CONFIG[categorie] || STATUT_GENERE_CONFIG['Pas intéressé'];
+                    return React.createElement('span', {
+                      className: 'badge badge-statut-genere',
+                      style: { background: cfg.bg, color: cfg.color, border: `1px solid ${cfg.border}`, display: 'inline-flex', alignItems: 'center', gap: '4px' },
+                      title: sg
+                    }, cfg.icon, ' ', sg);
+                  })()),
                   React.createElement('td', { className: 'td-sub' }, p.date),
                   React.createElement('td', { className: 'td-actions' },
                     React.createElement('button', { className: 'act-btn act-detail', title: 'Voir le détail', onClick: () => openDetail(p.id) },
@@ -1524,18 +2151,24 @@ const Prospects = () => {
             React.createElement('i', { className: 'fa-solid fa-user-slash' }),
             React.createElement('p', null, 'Aucun prospect trouvé.')
           )
+        ),
+        totalPages > 1 && React.createElement('div', { className: 'pagination' },
+          React.createElement('button', { className: 'pg-btn', disabled: currentPage === 1, onClick: () => setCurrentPage(1) },
+            React.createElement('i', { className: 'fa-solid fa-angles-left' })
+          ),
+          React.createElement('button', { className: 'pg-btn', disabled: currentPage === 1, onClick: () => setCurrentPage(p => p - 1) },
+            React.createElement('i', { className: 'fa-solid fa-angle-left' })
+          ),
+          Array.from({ length: totalPages }, (_, i) => i + 1).map(page =>
+            React.createElement('button', { key: page, className: `pg-num ${currentPage === page ? 'active' : ''}`, onClick: () => setCurrentPage(page) }, page)
+          ),
+          React.createElement('button', { className: 'pg-btn', disabled: currentPage === totalPages, onClick: () => setCurrentPage(p => p + 1) },
+            React.createElement('i', { className: 'fa-solid fa-angle-right' })
+          ),
+          React.createElement('button', { className: 'pg-btn', disabled: currentPage === totalPages, onClick: () => setCurrentPage(totalPages) },
+            React.createElement('i', { className: 'fa-solid fa-angles-right' })
+          )
         )
-      )
-    ),
-    totalPages > 1 && React.createElement('div', { className: 'pagination' },
-      React.createElement('button', { className: 'pg-btn', disabled: safePage === 1, onClick: () => setCurrentPage(p => Math.max(1, p - 1)) },
-        React.createElement('i', { className: 'fa-solid fa-angle-left' })
-      ),
-      React.createElement('span', { className: 'pg-info' },
-        'Page ', React.createElement('strong', null, safePage), ' sur ', React.createElement('strong', null, totalPages)
-      ),
-      React.createElement('button', { className: 'pg-btn', disabled: safePage === totalPages, onClick: () => setCurrentPage(p => Math.min(totalPages, p + 1)) },
-        React.createElement('i', { className: 'fa-solid fa-angle-right' })
       )
     ),
     React.createElement(DrawerPanel, { drawerOpen: drawerOpen, drawerMode: drawerMode, drawerTarget: drawerTarget, closeDrawer: closeDrawer, saveDrawer: saveDrawer, saving: saving, formRef: formRef, FORMATIONS: FORMATIONS }),

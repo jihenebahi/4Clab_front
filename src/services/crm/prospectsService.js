@@ -48,11 +48,10 @@ const CANAL_MAP = {
 };
 
 const STATUT_MAP = {
-  'Nouveau':   'nouveau',
-  'Contacté':  'contacte',
-  'Intéressé': 'interesse',
-  'Converti':  'converti',
-  'Perdu':     'perdu',
+  'Très intéressé':  'tres_interesse',
+  'Intéressé moyen': 'interesse_moyen',
+  'Pas intéressé':   'pas_interesse',
+  'Perdu':           'perdu',
 };
 
 const GENRE_MAP = {
@@ -99,28 +98,36 @@ const DIPLOME_MAP_INV       = invertMap(DIPLOME_MAP);
 /**
  * Convertit un objet du formulaire React → payload Django
  */
-export const toApiPayload = (fd, formationIds = []) => ({
-  nom:       fd.nom?.trim()    || '',
-  prenom:    fd.prenom?.trim() || '',
-  email:     fd.email?.trim()  || '',
-  telephone: fd.tel?.trim()    || '',
-  ville:     fd.ville?.trim()  || '',
-  pays:      PAYS_MAP[fd.pays] || 'tunisie',
+export const toApiPayload = (fd, formationIds = []) => {
+  // Si formationIds est fourni explicitement, l'utiliser
+  // Sinon, utiliser fd.formations (qui est un tableau)
+  const finalFormationIds = formationIds.length > 0 
+    ? formationIds 
+    : (fd.formations || []).map(id => parseInt(id, 10)).filter(Boolean);
+    
+  return {
+    nom:       fd.nom?.trim()    || '',
+    prenom:    fd.prenom?.trim() || '',
+    email:     fd.email?.trim()  || '',
+    telephone: fd.tel?.trim()    || '',
+    ville:     fd.ville?.trim()  || '',
+    pays:      PAYS_MAP[fd.pays] || 'tunisie',
 
-  date_naissance: fd.dateNaissance                    || null,
-  genre:          GENRE_MAP[fd.genre]                 || '',
-  niveau_etudes:  NIVEAU_ETUDES_MAP[fd.niveauEtudes]  || '',
-  diplome_obtenu: DIPLOME_MAP[fd.diplomeObtenu]        || '',
+    date_naissance: fd.dateNaissance                    || null,
+    genre:          GENRE_MAP[fd.genre]                 || '',
+    niveau_etudes:  NIVEAU_ETUDES_MAP[fd.niveauEtudes]  || '',
+    diplome_obtenu: DIPLOME_MAP[fd.diplomeObtenu]        || '',
 
-  source:                SOURCE_MAP[fd.source]       || 'site_web',
-  formations_souhaitees: formationIds,
-  niveau_estime:         NIVEAU_MAP[fd.niveau]       || 'debutant',
-  mode_prefere:          MODE_MAP[fd.modePreference] || 'presentiel',
-  canal_contact_prefere: CANAL_MAP[fd.canalContact]  || '',
-  commentaires:          fd.commentaires             || '',
+    source:                SOURCE_MAP[fd.source]       || 'site_web',
+    formations_souhaitees: finalFormationIds,
+    niveau_estime:         NIVEAU_MAP[fd.niveau]       || 'debutant',
+    mode_prefere:          MODE_MAP[fd.modePreference] || 'presentiel',
+    canal_contact_prefere: CANAL_MAP[fd.canalContact]  || '',
+    commentaires:          fd.commentaires             || '',
 
-  statut: STATUT_MAP[fd.statut] || 'nouveau',
-});
+    statut: STATUT_MAP[fd.statut] || 'nouveau',
+  };
+};
 
 /**
  * Convertit une réponse Django → objet React
@@ -140,11 +147,11 @@ export const fromApiResponse = (p) => ({
   diplomeObtenu: DIPLOME_MAP_INV[p.diplome_obtenu]             || p.diplome_obtenu || '',
 
   source:         SOURCE_MAP_INV[p.source]               || p.source,
-  formation:      p.formations_souhaitees && p.formations_souhaitees.length > 0
-                    ? String(p.formations_souhaitees[0])
-                    : '',
-  formationLabel: p.formations_noms                      || '',
-  formations_ids: p.formations_souhaitees                || [],
+  formations:     p.formations_souhaitees || [],  // Tableau d'IDs des formations
+  formationLabel: p.formations_noms || '',  // Labels concaténés (pour l'affichage liste)
+  formations_ids: p.formations_souhaitees || [],  // Alias pour compatibilité
+  formations_list: p.formations_souhaitees_detail || [],  // Détails complets des formations (pour page détail)
+  
   niveau:         NIVEAU_MAP_INV[p.niveau_estime]        || p.niveau_estime,
   modePreference: MODE_MAP_INV[p.mode_prefere]           || p.mode_prefere,
   canalContact:   CANAL_MAP_INV[p.canal_contact_prefere] || p.canal_contact_prefere || '',
@@ -157,6 +164,14 @@ export const fromApiResponse = (p) => ({
   date:        p.date_creation ? p.date_creation.slice(0, 10) : '',
   historique:  '',
   historiques: p.historiques || [],
+
+  // ══════════════════════════════════════════════════════════
+  //  SCORE IA ET RECOMMANDATIONS - AJOUTÉS POUR LE MODÈLE ML
+  // ══════════════════════════════════════════════════════════
+  scoreIA: p.score_ia !== undefined ? p.score_ia : 0,
+  statutGenere: p.statut_genere ? (STATUT_MAP_INV[p.statut_genere] || p.statut_genere) : null,
+  ia: p.ia_recommandations || null,  // NOUVEAU
+  historiques: (p.historiques || []).filter(h => !h.is_system),  
 });
 
 // ══════════════════════════════════════════════════════════
@@ -220,7 +235,7 @@ export const addHistorique = async (prospectId, data) => {
 /**
  * Convertit un prospect en étudiant.
  * @param {number} prospectId
- * @param {object} data  { formations_ids, statut_etudiant, notes }
+ * @param {object} data  { formations_ids, statut_etudiant, notes, documents_fournis }
  */
 export const convertToEtudiant = async (prospectId, data) => {
   const res = await api.post(`${BASE}${prospectId}/convert/`, data);

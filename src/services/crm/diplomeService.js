@@ -122,14 +122,15 @@ export const certifierVerseDiplome = async (etudiantId, formationId, dateAttesta
  * Convertit un diplômé en étudiant pour commencer une nouvelle formation.
  * Crée un nouvel enregistrement étudiant avec les informations du diplômé.
  * 
- * @param {object} diplomeData - Données du diplômé
- * @param {array} formationIds - IDs des formations à associer
- * @param {string} notes       - Notes/observations
+ * @param {object} diplomeData         - Données du diplômé
+ * @param {array}  formationsWithSessions - [{ formation_id, session_id }] ou simples IDs
+ * @param {string} notes               - Notes/observations
+ * @param {array}  documentsList       - Documents fournis
  * 
  * @returns {Promise<{etudiant: object, existant: boolean, message: string}>}
  */
-export const convertirVersEtudiant = async (diplomeData, formationIds = [], notes = '') => {
-  // Vérifier si un étudiant avec le même email existe déjà
+export const convertirVersEtudiant = async (diplomeData, formationsWithSessions = [], notes = '', documentsList = []) => {
+  // Vérification existence étudiant (inchangé)
   const etudiantsRes = await api.get('etudiants/', {
     params: { search: diplomeData.email }
   });
@@ -148,8 +149,16 @@ export const convertirVersEtudiant = async (diplomeData, formationIds = [], note
       message: `Un étudiant avec ces informations existe déjà.`
     };
   }
+
+  // ✅ FIX : Normaliser le format
+  const formationsPayload = formationsWithSessions.map(item =>
+    typeof item === 'object' && item !== null && 'formation_id' in item
+      ? item
+      : { formation_id: item, session_id: null }
+  );
+
+  const formationIds = formationsPayload.map(f => f.formation_id);
   
-  // Créer le nouvel étudiant
   const payload = {
     nom: diplomeData.nom,
     prenom: diplomeData.prenom,
@@ -159,8 +168,15 @@ export const convertirVersEtudiant = async (diplomeData, formationIds = [], note
     pays: diplomeData.pays,
     notes: notes,
     formations_suivies: formationIds,
+    // ✅ FIX : format dict { "formation_id": session_id } attendu par le serializer
+    formation_sessions: Object.fromEntries(
+      formationsPayload
+        .filter(f => f.session_id)
+        .map(f => [String(f.formation_id), f.session_id])
+    ),
     statut: 'actif',
     mode_paiement: 'espece',
+    documents_fournis: documentsList,
   };
   
   const createRes = await api.post('etudiants/', payload);
@@ -171,3 +187,6 @@ export const convertirVersEtudiant = async (diplomeData, formationIds = [], note
     message: `Étudiant créé avec succès.`
   };
 };
+
+export const getNouveauxDiplomes  = () => api.get('users/diplomes/nouveaux/');
+export const markDiplomesAsRead   = () => api.post('users/diplomes/marquer-lu/');

@@ -61,3 +61,37 @@ export const getSessionById = async (id) => {
   const response = await api.get(`${BASE}${id}/`);
   return response.data;
 };
+
+
+/**
+ * Récupère les sessions disponibles (non terminées) pour une formation
+ * @param {number} formationId
+ */
+export const getSessionsDisponiblesForFormation = async (formationId) => {
+    const response = await api.get(`${BASE}disponibles/formation/${formationId}/`);
+    return response.data;
+};
+
+/**
+ * Récupère les sessions disponibles pour plusieurs formations en une requête
+ * @param {number[]} formationIds
+ */
+export const getSessionsDisponiblesBatch = async (formationIds) => {
+    const response = await api.post(`${BASE}disponibles/batch/`, { formation_ids: formationIds });
+    return response.data;
+};
+
+// NOUVEAU : Reporter une session (vider les dates)
+export const reporterSession = async (id) => {
+  const response = await api.post(`${BASE}${id}/reporter/`);
+  return response.data;
+};
+
+// NOUVEAU : Reprogrammer une session (définir de nouvelles dates)
+export const reprogrammerSession = async (id, data) => {
+  const response = await api.put(`${BASE}${id}/reprogrammer/`, data);
+  return response.data;
+};
+
+export const getNouvellesSessions = () => api.get('sessions/nouvelles/');
+export const markSessionsAsRead = () => api.post('sessions/marquer-lu/');

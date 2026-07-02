@@ -66,9 +66,9 @@ function Navbar() {
       </div>
 
       <div className="nav-right">
-        <div className="notification">
+        {/*<div className="notification">
           <i className="fa-regular fa-bell"></i>
-        </div>
+        </div>*/}
 
         <div className="admin-dropdown">
           <div

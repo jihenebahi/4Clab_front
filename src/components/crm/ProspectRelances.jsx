@@ -1,14 +1,7 @@
 // src/components/crm/ProspectRelances.jsx
 //
-// Section "Relances" intégrée dans la page détail d'un prospect.
-// Affiche l'historique des relances + bouton "Ajouter une relance".
-//
-// Usage :
-//   <ProspectRelances
-//       prospectId={prospect.id}
-//       prospectNom={prospect.nom}
-//       onHistoriqueUpdated={reloadHistoriques}   ← callback optionnel
-//   />
+// Section "Relances planifiées" intégrée dans la page détail d'un prospect.
+// (Le bouton "Nouvel échange" a été déplacé directement dans prospects.js)
 //
 import React, { useEffect, useState, useCallback } from 'react';
 import '../../styles/crm/relances.css';
@@ -20,23 +13,48 @@ import {
   actionOk,
   STATUT_CONFIG,
 } from '../../services/crm/relancesService';
+import api from '../../services/api';
 
-export default function ProspectRelances({ prospectId, prospectNom, formations_ids = [], onHistoriqueUpdated }) {
+// ── Options niveau d'intérêt ────────────────────────────────────────────────
+const NOTES_OPTIONS = [
+  { value: '',      label: '— Non renseigné —' },
+  { value: 'chaud', label: '🔥 Très intéressé' },
+  { value: 'moyen', label: '🤔 Intéressé moyen' },
+  { value: 'froid', label: '❄️ Pas intéressé' },
+  { value: 'perdu', label: '🚫 Perdu' },  // ✅ AJOUTÉ
+];
+
+const TYPE_ECHANGE_OPTIONS = [
+  { value: 'appel',   label: 'Appel téléphonique' },
+  { value: 'email',   label: 'Email' },
+  { value: 'message', label: 'Message WhatsApp' },
+  { value: 'rdv',     label: 'Rendez-vous' },
+  { value: 'autre',   label: 'Autre' },
+];
+
+export default function ProspectRelances({
+  prospectId,
+  prospectNom,
+  formations_list = [],
+  onHistoriqueUpdated,
+}) {
   const [relances,     setRelances]     = useState([]);
   const [loading,      setLoading]      = useState(true);
   const [savingId,     setSavingId]     = useState(null);
   const [showModal,    setShowModal]    = useState(false);
   const [modalLoading, setModalLoading] = useState(false);
 
-  // ── popup "appel effectué" (notes + confirm) ────────────────────────────
-  const [showOkPrompt, setShowOkPrompt] = useState(false);
-  const [okNotes,      setOkNotes]      = useState('');
-  const [pendingOkId,  setPendingOkId]  = useState(null);
+  // ── popup "appel effectué" (action OK) ──────────────────────────────────
+  const [showOkPrompt,    setShowOkPrompt]    = useState(false);
+  const [okTypeEchange,   setOkTypeEchange]   = useState('appel');
+  const [okNotes,         setOkNotes]         = useState('');
+  const [okContenu,       setOkContenu]       = useState('');
+  const [pendingOkId,     setPendingOkId]     = useState(null);
 
   // ── popup "reprogrammer ?" après action OK ──────────────────────────────
   const [reprogModal,  setReprogModal]  = useState(false);
 
-  // ── popup confirmation suppression ────────────────────────────────────────
+  // ── popup confirmation suppression ────────────────────────────────────
   const [deleteConfirmId, setDeleteConfirmId] = useState(null);
 
   // ── chargement initial ──────────────────────────────────────────────────
@@ -55,24 +73,27 @@ export default function ProspectRelances({ prospectId, prospectNom, formations_i
   useEffect(() => { load(); }, [load]);
 
   // ── Créer une relance ───────────────────────────────────────────────────
-const handleCreate = async ({ dateRelance, commentaire }) => {
-  try {
-    setModalLoading(true);
-    const created = await createRelance(prospectId, { 
-      dateRelance, 
-      commentaire,
-      formationId: formations_ids[0] || null,   // ← première formation du prospect
-    });
-    setRelances((prev) => [created, ...prev]);
-    setShowModal(false);
-  } catch (err) {
-    console.error('Erreur création relance :', err);
-  } finally {
-    setModalLoading(false);
-  }
-};
-  // ── Supprimer ───────────────────────────────────────────────────────────
-  const handleDelete = (id) => setDeleteConfirmId(id);
+  const handleCreate = async ({ dateRelance, commentaire, formationIds }) => {
+    try {
+      setModalLoading(true);
+      const created = await createRelance(prospectId, {
+        dateRelance,
+        commentaire,
+        formationIds: formationIds && formationIds.length > 0 
+          ? formationIds 
+          : (formations_list[0]?.id ? [formations_list[0].id] : []),
+      });
+      setRelances((prev) => [created, ...prev]);
+      setShowModal(false);
+    } catch (err) {
+      console.error('Erreur création relance :', err);
+    } finally {
+      setModalLoading(false);
+    }
+  };
+
+  // ── Supprimer une relance ───────────────────────────────────────────────
+  const handleDelete     = (id) => setDeleteConfirmId(id);
 
   const confirmDelete = async () => {
     try {
@@ -85,34 +106,33 @@ const handleCreate = async ({ dateRelance, commentaire }) => {
     }
   };
 
-  // ── Ouvrir le prompt "appel effectué" ───────────────────────────────────
+  // ── Ouvrir popup OK ─────────────────────────────────────────────────────
   const openOkPrompt = (id) => {
     setPendingOkId(id);
+    setOkTypeEchange('appel');
     setOkNotes('');
+    setOkContenu('');
     setShowOkPrompt(true);
   };
 
-  // ── Confirmer l'appel ───────────────────────────────────────────────────
+  // ── Confirmer appel effectué ────────────────────────────────────────────
   const confirmOk = async () => {
     if (!pendingOkId) return;
     try {
       setSavingId(pendingOkId);
       setShowOkPrompt(false);
 
-      // Le backend marque la relance "fait" ET crée un HistoriqueEchange
-      const { relance: updated } = await actionOk(pendingOkId, okNotes);
+      const { relance: updated } = await actionOk(pendingOkId, {
+        type_echange: okTypeEchange,
+        notes:        okNotes,
+        contenu:      okContenu,
+      });
 
-      // Mettre à jour la relance dans la liste locale
       setRelances((prev) =>
         prev.map((r) => (r.id === updated.id ? updated : r))
       );
 
-      // ✅ Notifier le parent de recharger les historiques
-      if (onHistoriqueUpdated) {
-        onHistoriqueUpdated();
-      }
-
-      // Proposer une reprogrammation
+      if (onHistoriqueUpdated) onHistoriqueUpdated();
       setReprogModal(true);
     } catch (err) {
       console.error('Erreur action OK :', err);
@@ -122,14 +142,16 @@ const handleCreate = async ({ dateRelance, commentaire }) => {
     }
   };
 
-  // ── Reprogrammer ────────────────────────────────────────────────────────
-  const handleReprog = async ({ dateRelance, commentaire }) => {
+  // ── Reprogrammer après OK ────────────────────────────────────────────────
+  const handleReprog = async ({ dateRelance, commentaire, formationIds }) => {
     try {
       setModalLoading(true);
       const created = await createRelance(prospectId, {
         dateRelance,
         commentaire,
-        formationId: formations_ids[0] || null,   // ← même formation
+        formationIds: formationIds && formationIds.length > 0 
+          ? formationIds 
+          : (formations_list[0]?.id ? [formations_list[0].id] : []),
       });
       setRelances((prev) => [created, ...prev]);
       setReprogModal(false);
@@ -140,124 +162,129 @@ const handleCreate = async ({ dateRelance, commentaire }) => {
     }
   };
 
-  // ── Helpers d'affichage ─────────────────────────────────────────────────
+  // ── Helpers ──────────────────────────────────────────────────────────────
   const fmtDate = (d) =>
-    d
-      ? new Date(d).toLocaleDateString('fr-FR', {
-          day: '2-digit', month: 'short', year: 'numeric',
-        })
-      : '—';
+    d ? new Date(d).toLocaleDateString('fr-FR') : '';
 
-  // ── Render ──────────────────────────────────────────────────────────────
+  if (loading) return <div className="relance-loading">Chargement...</div>;
+
   return (
     <div className="prospect-relances-section">
+      {/* ════════════════════════════════════════════════════════════════════════
+          SECTION : RELANCES PLANIFIÉES
+      ════════════════════════════════════════════════════════════════════════ */}
+      <div className="relances-subsection">
+        <div className="relances-header">
+          <h4 className="relances-title">
+            <i className="fa-solid fa-bell"></i> Relances planifiées
+          </h4>
+          <button
+            className="btn-add-relance"
+            onClick={() => setShowModal(true)}
+            title="Programmer une nouvelle relance"
+          >
+            <i className="fa-solid fa-plus"></i> Ajouter une relance
+          </button>
+        </div>
 
-      {/* ── En-tête ── */}
-      <div className="relances-section-header">
-        <h4 className="relances-section-title">
-          <i className="fa-solid fa-bell"></i> Historique des relances
-        </h4>
-        <button className="btn-add-relance" onClick={() => setShowModal(true)}>
-          <i className="fa-solid fa-plus"></i> Ajouter une relance
-        </button>
+        {relances.length === 0 ? (
+          <div className="empty-state">
+            <i className="fa-solid fa-inbox"></i>
+            <p>Aucune relance programmée.</p>
+          </div>
+        ) : (
+          <div className="relances-list">
+            {relances.map((r) => {
+              const cfg = STATUT_CONFIG[r.statutCalc] || STATUT_CONFIG.a_venir;
+              return (
+                <div key={r.id} className={`relance-card ${cfg.cardCls}`}>
+                  <div className="relance-card-header">
+                    <div className="relance-date-badge">
+                      <span className={`badge ${cfg.badgeCls}`}>{cfg.label}</span>
+                      <span className="relance-date">{fmtDate(r.dateRelance)}</span>
+                    </div>
+                    {r.statutCalc !== 'fait' && (
+                      <button
+                        className="btn-relance-ok"
+                        onClick={() => openOkPrompt(r.id)}
+                        disabled={savingId === r.id}
+                        title="Marquer cette relance comme effectuée"
+                      >
+                        {savingId === r.id ? (
+                          <i className="fa-solid fa-spinner fa-spin"></i>
+                        ) : (
+                          <i className="fa-solid fa-check-double"></i>
+                        )}
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="relance-card-body">
+                    {r.formationNom && (
+                      <div className="relance-formation">
+                        <i className="fa-solid fa-graduation-cap"></i>{' '}
+                        <strong>{r.formationNom}</strong>
+                      </div>
+                    )}
+                    {r.commentaire && (
+                      <div className="relance-comment">
+                        <p>{r.commentaire}</p>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="relance-card-footer">
+                    <button
+                      className="btn-relance-delete"
+                      onClick={() => handleDelete(r.id)}
+                      title="Supprimer cette relance"
+                    >
+                      <i className="fa-solid fa-trash-alt"></i>
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
-      {/* ── Liste ── */}
-      {loading ? (
-        <div className="relances-loading">
-          <i className="fa-solid fa-spinner fa-spin"></i> Chargement…
-        </div>
-      ) : relances.length === 0 ? (
-        <div className="relances-empty">
-          Aucune relance programmée pour ce prospect.
-        </div>
-      ) : (
-        <div className="relances-history-table-wrap">
-          <table className="relances-history-table">
-            <thead>
-              <tr>
-                <th>Date prévue</th>
-                <th>Formation</th> 
-                <th>Commentaire</th>
-                <th>Statut</th>
-                <th>Date action</th>
-                <th style={{ width: 130 }}>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {relances.map((r) => {
-                const cfg = STATUT_CONFIG[r.statutCalc] || STATUT_CONFIG.a_venir;
-                return (
-                  <tr key={r.id} className={r.statutCalc === 'fait' ? 'row-fait' : ''}>
-                    <td>{fmtDate(r.dateRelance)}</td>
-                            {/* Nouvelle cellule Formation */}
-                    <td>
-                      {r.formationNom ? (
-                        <span className="relance-formation">
-                          <i className="fa-solid fa-tag"></i> {r.formationNom}
-                        </span>
-                      ) : (
-                        <span className="no-formation">—</span>
-                      )}
-                    </td>
-                    <td className="relance-comment-cell">
-                      {r.commentaire || <span className="no-comment">—</span>}
-                    </td>
-                    <td>
-                      <span className={`relance-badge ${cfg.badgeCls}`}>
-                        {cfg.label}
-                      </span>
-                    </td>
-                    <td>{r.dateAction ? fmtDate(r.dateAction) : '—'}</td>
-                    <td>
-                      <div className="relance-row-actions">
-                        {r.statutCalc !== 'fait' && (
-                          <button
-                            className="btn-ok-relance"
-                            title="Marquer appel effectué"
-                            disabled={savingId === r.id}
-                            onClick={() => openOkPrompt(r.id)}
-                          >
-                            {savingId === r.id
-                              ? <i className="fa-solid fa-spinner fa-spin"></i>
-                              : <><i className="fa-solid fa-check"></i> OK</>
-                            }
-                          </button>
-                        )}
-                        <button
-                          className="btn-delete-relance"
-                          title="Supprimer"
-                          onClick={() => handleDelete(r.id)}
-                        >
-                          <i className="fa-solid fa-xmark"></i>
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {/* ── Modal : créer relance ── */}
+      {/* ════════════════════════════════════════════════════════════════════════
+          MODAL : Programmer une relance
+      ════════════════════════════════════════════════════════════════════════ */}
       <RelanceModal
         isOpen={showModal}
         onClose={() => setShowModal(false)}
         onSave={handleCreate}
-        loading={modalLoading}
         title="Programmer une relance"
+        loading={modalLoading}
+        formations={formations_list}
       />
 
-      {/* ── Prompt OK : notes + confirmation ── */}
+      {/* ════════════════════════════════════════════════════════════════════════
+          MODAL : Reprogrammer après OK
+      ════════════════════════════════════════════════════════════════════════ */}
+      <RelanceModal
+        isOpen={reprogModal}
+        onClose={() => setReprogModal(false)}
+        onSave={handleReprog}
+        title="Reprogrammer une relance"
+        loading={modalLoading}
+        formations={formations_list}
+      />
+
+      {/* ════════════════════════════════════════════════════════════════════════
+          POPUP : Appel effectué (action OK)
+      ════════════════════════════════════════════════════════════════════════ */}
       {showOkPrompt && (
         <div className="relance-modal-overlay" onClick={() => setShowOkPrompt(false)}>
-          <div className="relance-modal-card" onClick={(e) => e.stopPropagation()}>
-
+          <div
+            className="relance-modal-card ok-prompt-card"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="relance-modal-header">
               <div className="relance-modal-icon ok-icon">
-                <i className="fa-solid fa-phone-volume"></i>
+                <i className="fa-solid fa-phone"></i>
               </div>
               <h3 className="relance-modal-title">Appel effectué</h3>
               <button
@@ -270,20 +297,57 @@ const handleCreate = async ({ dateRelance, commentaire }) => {
 
             <div className="relance-modal-body">
               <p className="ok-prompt-info">
-                <i className="fa-solid fa-circle-info" style={{ color: '#3b82f6' }}></i>{' '}
-                L'appel sera enregistré dans l'historique de <strong>{prospectNom}</strong>.
+                <i className="fa-solid fa-circle-info"></i>{' '}
+                Relance pour <strong>{prospectNom}</strong>.
               </p>
+
               <div className="relance-field">
                 <label className="relance-label">
-                  <i className="fa-regular fa-comment"></i> Notes sur l'échange
+                  <i className="fa-solid fa-phone"></i> Type d'échange
+                </label>
+                <div className="echange-type-radios">
+                  {TYPE_ECHANGE_OPTIONS.map((opt) => (
+                    <label key={opt.value} className={`echange-type-radio ${okTypeEchange === opt.value ? 'active' : ''}`}>
+                      <input
+                        type="radio"
+                        name="ok-type"
+                        value={opt.value}
+                        checked={okTypeEchange === opt.value}
+                        onChange={() => setOkTypeEchange(opt.value)}
+                      />
+                      {opt.label}
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <div className="relance-field">
+                <label className="relance-label">
+                  <i className="fa-solid fa-fire"></i> Niveau d'intérêt
+                  <span className="optional-tag">optionnel</span>
+                </label>
+                <select
+                  className="relance-input"
+                  value={okNotes}
+                  onChange={(e) => setOkNotes(e.target.value)}
+                >
+                  {NOTES_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>{o.label}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="relance-field">
+                <label className="relance-label">
+                  <i className="fa-regular fa-comment"></i> Résumé de l'échange
                   <span className="optional-tag">optionnel</span>
                 </label>
                 <textarea
                   className="relance-textarea"
-                  placeholder="Ex : Intéressé, souhaite rappeler la semaine prochaine…"
+                  placeholder="Ex : Le prospect demande les prix, souhaite rappeler…"
                   rows={3}
-                  value={okNotes}
-                  onChange={(e) => setOkNotes(e.target.value)}
+                  value={okContenu}
+                  onChange={(e) => setOkContenu(e.target.value)}
                 />
               </div>
             </div>
@@ -302,7 +366,7 @@ const handleCreate = async ({ dateRelance, commentaire }) => {
               >
                 {savingId !== null
                   ? <><i className="fa-solid fa-spinner fa-spin"></i> Enregistrement…</>
-                  : <><i className="fa-solid fa-check-double"></i> Confirmer l'appel</>
+                  : <><i className="fa-solid fa-check-double"></i> Confirmer</>
                 }
               </button>
             </div>
@@ -310,55 +374,7 @@ const handleCreate = async ({ dateRelance, commentaire }) => {
         </div>
       )}
 
-      {/* ── Popup reprogrammation ── */}
-      {reprogModal && (
-        <div className="relance-modal-overlay" onClick={() => setReprogModal(false)}>
-          <div className="relance-modal-card reprog-card" onClick={(e) => e.stopPropagation()}>
-
-            <div className="relance-modal-header reprog-header">
-              <div className="relance-modal-icon reprog-icon">
-                <i className="fa-solid fa-rotate-right"></i>
-              </div>
-              <h3 className="relance-modal-title">Programmer une autre relance ?</h3>
-              <button
-                className="relance-modal-close"
-                onClick={() => setReprogModal(false)}
-              >
-                <i className="fa-solid fa-xmark"></i>
-              </button>
-            </div>
-
-            <div className="relance-modal-body">
-              <p className="reprog-prompt-text">
-                <i className="fa-solid fa-circle-check" style={{ color: '#10b981' }}></i>{' '}
-                L'appel a bien été enregistré dans l'historique.
-                <br />
-                Voulez-vous programmer une nouvelle relance pour{' '}
-                <strong>{prospectNom}</strong> ?
-              </p>
-            </div>
-
-            <div className="relance-modal-footer reprog-footer">
-              <button
-                className="btn-relance-cancel"
-                onClick={() => setReprogModal(false)}
-              >
-                Non, merci
-              </button>
-              <button
-                className="btn-relance-save"
-                onClick={() => {
-                  setReprogModal(false);
-                  setShowModal(true);
-                }}
-              >
-                <i className="fa-solid fa-calendar-plus"></i> Oui, programmer
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-      {/* ── Modal confirmation suppression ── */}
+      {/* ── Modal confirmation suppression relance ── */}
       {deleteConfirmId && (
         <div className="relance-modal-overlay" onClick={() => setDeleteConfirmId(null)}>
           <div className="relance-modal-card delete-confirm-card" onClick={(e) => e.stopPropagation()}>
@@ -373,7 +389,7 @@ const handleCreate = async ({ dateRelance, commentaire }) => {
             </div>
             <div className="relance-modal-body">
               <p className="delete-confirm-text">
-                <i className="fa-solid fa-triangle-exclamation" style={{ color: '#ef4444' }}></i>{' '}
+                <i className="fa-solid fa-triangle-exclamation"></i>{' '}
                 Êtes-vous sûr de vouloir supprimer cette relance ?<br />
                 <span className="delete-confirm-sub">Cette action est irréversible.</span>
               </p>

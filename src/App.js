@@ -10,7 +10,7 @@ import Profile from "./pages/auth/Profile";
 import ChangePassword from "./pages/auth/ChangePassword";
 import GestionComptes from "./pages/auth/GestionComptes";
 import AjouterCompte from "./pages/auth/AjouterCompte";
-import ModifierCompte from "./pages/auth/Modifiercompte"; // ✅ NOUVEAU
+import ModifierCompte from "./pages/auth/Modifiercompte";
 import DetailsCompte from "./pages/auth/DetailsCompte";
 import MotPassOublier from "./pages/auth/MotPassOublier";
 import VerifierCode from "./pages/auth/verifiercode";
@@ -25,8 +25,11 @@ import SessionFormation from "./pages/infoCentre/session_formation";
 // Pages CRM
 import Prospects from "./pages/crm/prospects";
 import Etudiants from "./pages/crm/Etudiants";
-import Diplomes  from "./pages/crm/diplomes";
-import MarketingMail from "./pages/crm/MarketingMail"
+import Diplomes from "./pages/crm/diplomes";
+import MarketingMail from "./pages/crm/MarketingMail";
+
+// ✅ NOUVEAU - Dashboard Scoring IA
+import DashboardScoringIA from "./pages/bi/DashboardScoringIA";
 
 // Composants
 import PrivateRoute from "./components/PrivateRoute";
@@ -50,16 +53,20 @@ function App() {
           <Route path="/modifier-compte"  element={<PrivateRoute><ModifierCompte /></PrivateRoute>} />
           <Route path="/details-compte"   element={<PrivateRoute><DetailsCompte /></PrivateRoute>} />
 
-       <Route path="/formations" element={<PrivateRoute><Formations /></PrivateRoute>} />
-        <Route path="/categories" element={<PrivateRoute><Categories /></PrivateRoute>} />
-        <Route path="/formateurs" element={<PrivateRoute><Formateurs /></PrivateRoute>} />
-        <Route path="/session-formations" element={<PrivateRoute><SessionFormation /></PrivateRoute>} />
+          {/* Info Centre */}
+          <Route path="/formations" element={<PrivateRoute><Formations /></PrivateRoute>} />
+          <Route path="/categories" element={<PrivateRoute><Categories /></PrivateRoute>} />
+          <Route path="/formateurs" element={<PrivateRoute><Formateurs /></PrivateRoute>} />
+          <Route path="/session-formations" element={<PrivateRoute><SessionFormation /></PrivateRoute>} />
 
           {/* CRM */}
           <Route path="/prospects" element={<PrivateRoute><Prospects /></PrivateRoute>} />
           <Route path="/etudiants" element={<PrivateRoute><Etudiants /></PrivateRoute>} />
-          <Route path="/diplomes"  element={<PrivateRoute><Diplomes  /></PrivateRoute>} />
+          <Route path="/diplomes"  element={<PrivateRoute><Diplomes /></PrivateRoute>} />
           <Route path="/marketing-mail" element={<PrivateRoute><MarketingMail /></PrivateRoute>} />
+
+          {/* ✅ NOUVEAU - Dashboard Scoring IA */}
+          <Route path="/dashboard-scoring-ia" element={<PrivateRoute><DashboardScoringIA /></PrivateRoute>} />
 
           {/* Mot de passe oublié */}
           <Route path="/mot-de-passe-oublie" element={<MotPassOublier />} />

@@ -21,313 +21,191 @@ a {
   height: 100vh;
 }
 
-/* ================== DASHBOARD LAYOUT ================== */
-.home-dashboard {
-  display: flex;
-  gap: 24px;
-  height: 100%;
-  align-items: flex-start;
-}
-
-/* ================== PANEL SHARED ================== */
-.tasks-panel,
-.reminders-panel {
-  background: #fff;
-  border-radius: 16px;
-  border: 1px solid #E5E7EB;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.tasks-panel {
-  flex: 1.1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  max-height: calc(100vh - 130px);
-  overflow: hidden;
-}
-
-.reminders-panel {
-  flex: 1;
-  min-width: 0;
-  max-height: calc(100vh - 130px);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-/* Panel Header */
-.panel-header {
+/* ================== PAGE HEADER ================== */
+.home-page-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 20px 24px 16px;
-  border-bottom: 1px solid #F1F5F9;
+  gap: 12px;
+  margin-bottom: 20px;
 }
 
-.panel-title {
-  font-size: 16px;
+.home-page-title {
+  font-size: 20px;
   font-weight: 700;
   color: #1E293B;
   display: flex;
   align-items: center;
-  gap: 8px;
-}
-
-.panel-title i {
-  color: #4aa3c7;
-}
-
-/* ================== ADD TASK BUTTON ================== */
-.btn-add {
-  background: #4aa3c7;
-  color: white;
-  border: none;
-  padding: 7px 16px;
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  transition: background 0.2s;
-}
-
-.btn-add:hover {
-  background: #3a86a0;
-}
-
-/* ================== TASK FORM ================== */
-.task-form {
-  padding: 16px 24px;
-  border-bottom: 1px solid #F1F5F9;
-  background: #F8FAFC;
-  display: flex;
-  flex-direction: column;
   gap: 10px;
 }
 
-.form-input,
-.form-textarea {
-  width: 100%;
-  padding: 9px 12px;
-  border: 1px solid #E5E7EB;
-  border-radius: 8px;
-  font-size: 13px;
-  font-family: 'Poppins', sans-serif;
-  background: white;
-  color: #1E293B;
-  outline: none;
-  transition: border 0.2s;
+.home-page-title i {
+  color: #4aa3c7;
 }
 
-.form-input:focus,
-.form-textarea:focus {
-  border-color: #4aa3c7;
-}
-
-.form-textarea {
-  resize: none;
-  height: 70px;
-}
-
-.form-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.urgency-toggle {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 13px;
-  color: #475569;
-  cursor: pointer;
-}
-
-.urgency-toggle input {
-  accent-color: #ef4444;
-  width: 15px;
-  height: 15px;
-}
-
-.form-actions {
-  display: flex;
-  gap: 8px;
-}
-
-.btn-cancel {
-  background: #F1F5F9;
-  color: #64748B;
-  border: none;
-  padding: 7px 14px;
-  border-radius: 7px;
-  font-size: 12px;
-  cursor: pointer;
-  transition: background 0.2s;
-}
-
-.btn-cancel:hover {
-  background: #E2E8F0;
-}
-
-.btn-save {
+.home-total-badge {
   background: #4aa3c7;
   color: white;
-  border: none;
-  padding: 7px 14px;
-  border-radius: 7px;
   font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background 0.2s;
+  font-weight: 600;
+  padding: 3px 12px;
+  border-radius: 20px;
 }
 
-.btn-save:hover {
-  background: #3a86a0;
+/* ================== DASHBOARD LAYOUT ================== */
+.home-dashboard {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
 }
 
-/* ================== TASKS TABLE ================== */
-.tasks-table-wrap {
-  overflow-y: auto;
+.home-content-row {
+  display: flex;
+  gap: 20px;
   flex: 1;
   min-height: 0;
+  align-items: flex-start;
 }
 
-.tasks-table-wrap::-webkit-scrollbar {
-  width: 6px;
+/* ================== VUE D'ENSEMBLE (gauche) ================== */
+.overview-panel {
+  width: 300px;
+  flex-shrink: 0;
+  background: #fff;
+  border-radius: 18px;
+  border: 1px solid #E5E7EB;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 
-.tasks-table-wrap::-webkit-scrollbar-track {
-  background: #F1F5F9;
-  border-radius: 3px;
-}
-
-.tasks-table-wrap::-webkit-scrollbar-thumb {
-  background: #CBD5E1;
-  border-radius: 3px;
-}
-
-.tasks-table-wrap::-webkit-scrollbar-thumb:hover {
-  background: #94A3B8;
-}
-
-.tasks-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-
-.tasks-table thead tr {
-  background: #F8FAFC;
-  border-bottom: 1px solid #E5E7EB;
-}
-
-.tasks-table th {
-  padding: 11px 14px;
-  text-align: left;
-  font-size: 11px;
-  font-weight: 600;
-  color: #94A3B8;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
-
-.tasks-table tbody tr {
+.overview-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 20px 22px 18px;
   border-bottom: 1px solid #F1F5F9;
+  font-size: 17px;
+  font-weight: 700;
+  color: #1E293B;
+}
+
+.overview-header i {
+  color: #4aa3c7;
+  font-size: 19px;
+}
+
+.overview-stats {
+  display: flex;
+  flex-direction: column;
+  padding: 12px 0;
+}
+
+.overview-stat-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 20px;
+  cursor: pointer;
+  border-radius: 10px;
+  margin: 3px 10px;
   transition: background 0.15s;
 }
 
-.tasks-table tbody tr:hover {
+.overview-stat-row:hover {
   background: #F8FAFC;
 }
 
-.task-row.done-row {
-  opacity: 0.55;
+.overview-stat-row.stat-active {
+  background: #EFF9FD;
 }
 
-.task-row.done-row .task-title-cell {
-  text-decoration: line-through;
-  color: #94A3B8;
+.stat-icon-wrap {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  flex-shrink: 0;
 }
 
-.tasks-table td {
-  padding: 12px 14px;
-  vertical-align: middle;
-}
+.stat-today-icon  { background: #FEF3C7; color: #D97706; }
+.stat-future-icon { background: #DCFCE7; color: #16A34A; }
+.stat-late-icon   { background: #FFEDD5; color: #EA580C; }
+.stat-done-icon   { background: #DBEAFE; color: #2563EB; }
 
-.task-title-cell {
-  font-weight: 600;
-  color: #1E293B;
-}
-
-.task-desc-cell {
-  color: #64748B;
-  font-size: 12px;
-  max-width: 180px;
-}
-
-/* Task Checkbox */
-.task-check {
-  width: 17px;
-  height: 17px;
-  accent-color: #4aa3c7;
-  cursor: pointer;
-}
-
-/* Badges urgence */
-.badge-urgent {
-  background: #FEF2F2;
-  color: #EF4444;
-  border: 1px solid #FECACA;
-  font-size: 11px;
-  font-weight: 600;
-  padding: 3px 10px;
-  border-radius: 20px;
-  white-space: nowrap;
-}
-
-.badge-normal {
-  background: #F0FDF4;
-  color: #22C55E;
-  border: 1px solid #BBF7D0;
-  font-size: 11px;
-  font-weight: 600;
-  padding: 3px 10px;
-  border-radius: 20px;
-  white-space: nowrap;
-}
-
-/* Delete task button */
-.btn-delete-task {
-  background: none;
-  border: none;
-  color: #CBD5E1;
-  cursor: pointer;
+.stat-label {
+  flex: 1;
   font-size: 15px;
-  padding: 4px 6px;
-  border-radius: 6px;
-  transition: color 0.2s, background 0.2s;
+  color: #475569;
+  font-weight: 600;
 }
 
-.btn-delete-task:hover {
-  color: #EF4444;
-  background: #FEF2F2;
+.stat-count {
+  font-size: 24px;
+  font-weight: 700;
 }
 
-.empty-row {
+.stat-today  { color: #D97706; }
+.stat-future { color: #16A34A; }
+.stat-late   { color: #EA580C; }
+.stat-done   { color: #2563EB; }
+
+/* Donut chart */
+.overview-donut-wrap {
+  padding: 22px 22px 26px;
+  border-top: 1px solid #F1F5F9;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.donut-label {
+  font-size: 14px;
+  font-weight: 600;
+  color: #64748B;
   text-align: center;
-  padding: 30px !important;
-  color: #94A3B8;
-  font-size: 13px;
 }
 
-/* ================== REMINDERS PANEL ================== */
+.donut-container {
+  position: relative;
+  width: 130px;
+  height: 130px;
+}
+
+.donut-svg {
+  width: 130px;
+  height: 130px;
+}
+
+.donut-pct {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 22px;
+  font-weight: 700;
+  color: #4aa3c7;
+}
+
+/* ================== REMINDERS PANEL (droite) ================== */
+.reminders-panel {
+  flex: 1;
+  min-width: 0;
+  background: #fff;
+  border-radius: 16px;
+  border: 1px solid #E5E7EB;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
+  max-height: calc(100vh - 175px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ================== FILTERS ================== */
 .reminder-filters {
   padding: 14px 20px 10px;
   display: flex;
@@ -355,11 +233,14 @@ a {
 .filter-tabs {
   display: flex;
   gap: 6px;
+  flex-wrap: wrap;
 }
 
 .filter-tab {
-  flex: 1;
-  padding: 6px 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
   border: 1px solid #E5E7EB;
   border-radius: 7px;
   background: white;
@@ -381,6 +262,34 @@ a {
   font-weight: 600;
 }
 
+/* Filtre "Aujourd'hui" a une couleur spéciale quand actif */
+.filter-tab-aujourd_hui.active {
+  background: #D97706;
+  border-color: #D97706;
+}
+
+/* Filtre "En retard" rouge quand actif */
+.filter-tab-en_retard.active {
+  background: #EA580C;
+  border-color: #EA580C;
+}
+
+/* Compteur dans les filtres */
+.filter-tab-count {
+  background: rgba(255,255,255,0.25);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 20px;
+  min-width: 18px;
+  text-align: center;
+}
+
+.filter-tab:not(.active) .filter-tab-count {
+  background: #E5E7EB;
+  color: #64748B;
+}
+
 /* Legend */
 .reminder-legend {
   display: flex;
@@ -392,14 +301,11 @@ a {
   flex-wrap: wrap;
 }
 
-.leg {
-  font-weight: 500;
-}
-
-.leg.late { color: #F97316; }
-.leg.today { color: #EF4444; }
+.leg { font-weight: 500; }
+.leg.late   { color: #F97316; }
+.leg.today  { color: #D97706; }
 .leg.future { color: #22C55E; }
-.leg.donec { color: #4aa3c7; }
+.leg.donec  { color: #4aa3c7; }
 
 /* ================== REMINDER CARDS ================== */
 .reminders-list {
@@ -411,18 +317,9 @@ a {
   gap: 10px;
 }
 
-.reminders-list::-webkit-scrollbar {
-  width: 5px;
-}
-
-.reminders-list::-webkit-scrollbar-track {
-  background: #F8FAFC;
-}
-
-.reminders-list::-webkit-scrollbar-thumb {
-  background: #CBD5E1;
-  border-radius: 3px;
-}
+.reminders-list::-webkit-scrollbar { width: 5px; }
+.reminders-list::-webkit-scrollbar-track { background: #F8FAFC; }
+.reminders-list::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 3px; }
 
 .reminder-card {
   display: flex;
@@ -442,27 +339,10 @@ a {
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
 }
 
-/* Color variants */
-.reminder-late {
-  border-left-color: #F97316;
-  background: #FFF7ED;
-}
-
-.reminder-today {
-  border-left-color: #EF4444;
-  background: #FFF5F5;
-}
-
-.reminder-future {
-  border-left-color: #22C55E;
-  background: #F0FDF4;
-}
-
-.reminder-done {
-  border-left-color: #4aa3c7;
-  background: #EFF9FD;
-  opacity: 0.7;
-}
+.reminder-late   { border-left-color: #F97316; background: #FFF7ED; }
+.reminder-today  { border-left-color: #D97706; background: #FFFBEB; }
+.reminder-future { border-left-color: #22C55E; background: #F0FDF4; }
+.reminder-done   { border-left-color: #4aa3c7; background: #EFF9FD; opacity: 0.7; }
 
 .reminder-left {
   display: flex;
@@ -472,20 +352,20 @@ a {
   min-width: 0;
 }
 
-.reminder-check {
-  width: 17px;
-  height: 17px;
-  accent-color: #4aa3c7;
-  cursor: pointer;
-  margin-top: 2px;
-  flex-shrink: 0;
-}
-
 .reminder-info {
   display: flex;
   flex-direction: column;
   gap: 3px;
   min-width: 0;
+  flex: 1;
+}
+
+/* ── Nom + badge type sur la même ligne ── */
+.reminder-name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .reminder-name {
@@ -495,6 +375,36 @@ a {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* Badge type : Prospect / Étudiant / Diplômé */
+.reminder-type-pill {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 20px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.type-prospect {
+  background: #EDE9FE;
+  color: #6D28D9;
+  text-decoration-color: #6D28D9;
+}
+
+.type-etudiant {
+  background: #DCFCE7;
+  color: #15803D;
+  text-decoration-color: #15803D;
+}
+
+.type-diplome {
+  background: #FEF3C7;
+  color: #B45309;
+  text-decoration-color: #B45309;
 }
 
 .reminder-phone,
@@ -529,29 +439,10 @@ a {
   white-space: nowrap;
 }
 
-.badge-late {
-  background: #FFEDD5;
-  color: #EA580C;
-  border: 1px solid #FED7AA;
-}
-
-.badge-today {
-  background: #FEE2E2;
-  color: #DC2626;
-  border: 1px solid #FECACA;
-}
-
-.badge-future {
-  background: #DCFCE7;
-  color: #16A34A;
-  border: 1px solid #BBF7D0;
-}
-
-.badge-done {
-  background: #DBEAFE;
-  color: #2563EB;
-  border: 1px solid #BFDBFE;
-}
+.badge-late   { background: #FFEDD5; color: #EA580C; border: 1px solid #FED7AA; }
+.badge-today  { background: #FEF3C7; color: #B45309; border: 1px solid #FDE68A; }
+.badge-future { background: #DCFCE7; color: #16A34A; border: 1px solid #BBF7D0; }
+.badge-done   { background: #DBEAFE; color: #2563EB; border: 1px solid #BFDBFE; }
 
 /* Reminder Actions */
 .reminder-actions {
@@ -606,6 +497,102 @@ a {
   font-size: 13px;
 }
 
+/* Loading / Error */
+.relances-loading-home,
+.relances-error-home {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 20px;
+  font-size: 13px;
+  color: #64748B;
+  justify-content: center;
+}
+
+.btn-retry {
+  background: #F1F5F9;
+  border: none;
+  padding: 5px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  cursor: pointer;
+  color: #475569;
+}
+
+/* ── OK button ── */
+.reminder-ok-btn {
+  background: transparent;
+  border: none;
+  font-size: 22px;
+  cursor: pointer;
+  padding: 6px;
+  margin-right: 10px;
+  border-radius: 50%;
+  width: 38px;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s ease;
+  color: #6b7280;
+  flex-shrink: 0;
+}
+
+.reminder-ok-btn:hover:not(:disabled) {
+  background: rgba(59, 130, 246, 0.1);
+  color: #3b82f6;
+  transform: scale(1.05);
+}
+
+.reminder-ok-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.reminder-ok-btn.ok-done {
+  color: #10b981;
+  cursor: default;
+}
+
+.reminder-ok-btn.ok-done:hover {
+  background: transparent;
+  transform: none;
+}
+
+/* ── Formations ── */
+.reminder-comment,
+.reminder-formation {
+  font-size: 11px;
+  color: #64748B;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.reminder-comment i,
+.reminder-formation i {
+  color: #94A3B8;
+  font-size: 10px;
+}
+
+.reminder-formations-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 4px;
+}
+
+.reminder-formation-badge {
+  background: rgba(51, 204, 255, 0.12);
+  color: #1A7A99;
+  border: 1px solid rgba(51, 204, 255, 0.35);
+  border-radius: 16px;
+  padding: 2px 8px;
+  font-size: 10px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
 /* ================== DETAIL MODAL ================== */
 .modal-overlay {
   position: fixed;
@@ -630,7 +617,7 @@ a {
 
 @keyframes modalIn {
   from { opacity: 0; transform: scale(0.93) translateY(10px); }
-  to { opacity: 1; transform: scale(1) translateY(0); }
+  to   { opacity: 1; transform: scale(1)    translateY(0); }
 }
 
 .modal-header {
@@ -682,9 +669,7 @@ a {
   border-bottom: 1px solid #F1F5F9;
 }
 
-.modal-row:last-child {
-  border-bottom: none;
-}
+.modal-row:last-child { border-bottom: none; }
 
 .modal-label {
   font-size: 13px;
@@ -694,10 +679,7 @@ a {
   gap: 8px;
 }
 
-.modal-label i {
-  color: #4aa3c7;
-  width: 14px;
-}
+.modal-label i { color: #4aa3c7; width: 14px; }
 
 .modal-value {
   font-size: 13px;
@@ -705,7 +687,7 @@ a {
   color: #1E293B;
 }
 
-.status-done { color: #22C55E; }
+.status-done    { color: #22C55E; }
 .status-pending { color: #F97316; }
 
 .modal-footer {
@@ -733,15 +715,10 @@ a {
   transition: all 0.2s;
 }
 
-.btn-ok-from-detail:hover,
-.btn-ok-from-detail:active {
+.btn-ok-from-detail:hover {
   background: #16A34A;
   color: white;
   border-color: #16A34A;
-}
-
-.btn-ok-from-detail i {
-  font-size: 13px;
 }
 
 .btn-goto-prospect {
@@ -754,80 +731,32 @@ a {
   display: flex;
   align-items: center;
   gap: 7px;
+  border: none;
+  cursor: pointer;
   transition: background 0.2s;
 }
 
-.btn-goto-prospect:hover {
-  background: #3a86a0;
-}
+.btn-goto-prospect:hover { background: #3a86a0; }
 
-/* Assurez-vous que le bouton OK est cliquable */
-.reminder-ok-btn {
-  background: transparent;
-  border: none;
-  font-size: 24px;
-  cursor: pointer;
-  padding: 8px;
-  margin-right: 12px;
-  border-radius: 50%;
-  width: 40px;
-  height: 40px;
+/* Formations dans modal */
+.modal-formations-list {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.2s ease;
-  color: #6b7280;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
-.reminder-ok-btn:hover:not(:disabled) {
-  background: rgba(59, 130, 246, 0.1);
-  color: #3b82f6;
-  transform: scale(1.05);
+.modal-formation-badge {
+  background: rgba(51, 204, 255, 0.12);
+  color: #1A7A99;
+  border: 1px solid rgba(51, 204, 255, 0.35);
+  border-radius: 16px;
+  padding: 2px 10px;
+  font-size: 12px;
+  font-weight: 500;
 }
 
-.reminder-ok-btn:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.reminder-ok-btn.ok-done {
-  color: #10b981;
-  cursor: default;
-}
-
-.reminder-ok-btn.ok-done:hover {
-  background: transparent;
-  transform: none;
-}
-
-
-
-
-
-.reminder-comment,
-.reminder-formation {
-  font-size: 11px;      /* même taille que téléphone et date */
-  color: #64748B;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.reminder-comment i,
-.reminder-formation i {
-  color: #94A3B8;
-  font-size: 10px;
-}
-
-
-
-
-
-
-/* ================== MODAL CONFIRMATION SUPPRESSION ================== */
-.delete-confirm-card {
-  max-width: 400px;
-}
+/* ================== MODAL SUPPRESSION ================== */
+.delete-confirm-card { max-width: 400px; }
 
 .btn-cancel-delete {
   background: #F1F5F9;
@@ -842,9 +771,7 @@ a {
   transition: background 0.2s;
 }
 
-.btn-cancel-delete:hover {
-  background: #E2E8F0;
-}
+.btn-cancel-delete:hover { background: #E2E8F0; }
 
 .btn-confirm-delete {
   background: #FEF2F2;

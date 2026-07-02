@@ -133,11 +133,12 @@ export const validatePasswordConfirm = (password, confirm) => {
 export const validateRole = (role) => {
   if (!role) return { isValid: false, message: 'Le rôle est requis' };
   
-  const validRoles = ['super_admin', 'responsable'];
+  // ✅ Liste complète des rôles disponibles
+  const validRoles = ['super_admin', 'responsable', 'agent_marketing'];
   if (!validRoles.includes(role)) {
     return { 
       isValid: false, 
-      message: 'Rôle invalide' 
+      message: 'Rôle invalide. Choisissez parmi: Super Admin, Responsable, Agent Marketing' 
     };
   }
   

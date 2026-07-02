@@ -8,10 +8,7 @@ import "../../styles/auth/detailscompte.css";
 const ROLE_META = {
   super_admin: { label: "Super Administrateur", icon: "fa-shield-halved"   },
   responsable: { label: "Responsable",          icon: "fa-briefcase"       },
-  assistante:  { label: "Assistante",           icon: "fa-user"            },
-  formateur:   { label: "Formateur",            icon: "fa-chalkboard-user" },
-  etudiant:    { label: "Étudiant",             icon: "fa-user-graduate"   },
-  entreprise:  { label: "Entreprise Partenaire",icon: "fa-building"        },
+  agent_marketing: { label: "Agent Marketing",  icon: "fa-chart-line"      },
 };
 const getRoleMeta   = (role) => ROLE_META[role] ?? { label: role, icon: "fa-user" };
 const AVATAR_COLORS = ["av1", "av2", "av3", "av4", "av5", "av6"];

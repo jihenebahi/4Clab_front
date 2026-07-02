@@ -25,7 +25,7 @@ const VALID_SOURCE = [
 ];
 const VALID_NIV    = ['Débutant', 'Intermédiaire', 'Avancé'];
 const VALID_MODE   = ['Présentiel', 'En ligne', 'Hybride'];
-const VALID_STATUT = ['Nouveau', 'Contacté', 'Intéressé', 'Converti', 'Perdu'];
+const VALID_STATUT = ['Très intéressé', 'Intéressé moyen', 'Pas intéressé', 'Perdu'];
 
 const VALID_GENRE         = ['Homme', 'Femme', 'Autre'];
 const VALID_NIVEAU_ETUDES = ['Primaire', 'Préparatoire', 'Secondaire', 'Universitaire'];
@@ -66,7 +66,18 @@ export const validateNiveauEtudesDiplome = (niveauEtudes, diplomeObtenu) => {
 };
 
 export const validateField = (field, value, allValues = {}) => {
-  const v = (value || '').trim();
+  // ⚠️ CORRECTION : Gérer les différents types de valeurs (string, array, etc.)
+  let v = value;
+  
+  // Si c'est une chaîne, on la trim
+  if (typeof v === 'string') {
+    v = v.trim();
+  }
+  
+  // Si c'est un tableau, on vérifie sa longueur
+  if (Array.isArray(v)) {
+    v = v.length > 0 ? v : '';
+  }
 
   switch (field) {
 
@@ -140,8 +151,12 @@ export const validateField = (field, value, allValues = {}) => {
       if (!v || !VALID_SOURCE.includes(v)) return 'Veuillez sélectionner une source.';
       return '';
 
-    case 'formation':
-      if (!v) return 'Veuillez sélectionner une formation souhaitée.';
+    // ⚠️ CORRECTION : Remplacer 'formation' par 'formations' (tableau)
+    case 'formations':
+      // Vérifier si c'est un tableau et s'il n'est pas vide
+      if (!value || !Array.isArray(value) || value.length === 0) {
+        return 'Veuillez sélectionner au moins une formation.';
+      }
       return '';
 
     case 'niveau':
@@ -160,7 +175,7 @@ export const validateField = (field, value, allValues = {}) => {
       return '';
 
     case 'commentaires':
-      if (v && v.length > 500) return 'Les commentaires ne peuvent pas dépasser 500 caractères.';
+      if (v && typeof v === 'string' && v.length > 500) return 'Les commentaires ne peuvent pas dépasser 500 caractères.';
       return '';
 
     default:
@@ -169,10 +184,11 @@ export const validateField = (field, value, allValues = {}) => {
 };
 
 export const validateAll = (fd) => {
+  // ⚠️ CORRECTION : Remplacer 'formation' par 'formations'
   const allFields = [
     'nom', 'prenom', 'email', 'tel', 'ville', 'pays',
     'dateNaissance', 'genre', 'niveauEtudes', 'diplomeObtenu',
-    'source', 'formation', 'niveau', 'modePreference',
+    'source', 'formations', 'niveau', 'modePreference',  // ← 'formations' au lieu de 'formation'
     'statut',
     'commentaires',
   ];

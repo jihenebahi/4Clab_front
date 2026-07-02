@@ -10,10 +10,13 @@ import {
   updateEtudiant,
   deleteEtudiant,
   attesterFormation,
+  getNouveauxEtudiants,
+  markEtudiantsAsRead,
 } from '../../services/crm/etudiantService';
-import { certifierVerseDiplome } from '../../services/crm/diplomeService';
-import EtudiantRelances from '../../components/crm/EtudiantRelances';
-import { createEtudiantRelance } from '../../services/crm/etudiantRelancesService';
+// import EtudiantRelances from '../../components/crm/EtudiantRelances'; // COMMENTÉ TEMPORAIREMENT
+// import { createEtudiantRelance } from '../../services/crm/etudiantRelancesService'; // COMMENTÉ TEMPORAIREMENT
+import authService from '../../services/auth/authService';
+import SessionSelectionModal from '../../components/crm/SessionSelectionModal';
 
 /* ──────────────────────────────────────────────────────────
    CONSTANTES UI
@@ -332,18 +335,25 @@ const FormationFilter = ({ formations = [], onFilterChange, onClear, filterValue
    COMPOSANT PRINCIPAL
 ────────────────────────────────────────────────────────── */
 const Etudiants = () => {
+  // ✅ Récupération du rôle
+  const isSuperAdmin = authService.isSuperAdmin();
+
   // ── Formations depuis l'API ──
   const [FORMATIONS, setFORMATIONS] = useState([]);
   useEffect(() => {
     api
       .get('formations/')
       .then((res) =>
-        setFORMATIONS(res.data.map((f) => ({ id: f.id, label: f.intitule, duree: `${f.duree}h` })))
+        setFORMATIONS(res.data.map((f) => ({ id: f.id, label: f.intitule, duree: `${f.duree_totale_heures}h` })))
       )
       .catch(() => setFORMATIONS([]));
   }, []);
 
-  // ── States principaux ──
+  // ── Notification nouveaux étudiants convertis (super admin uniquement) ──
+  const [newEtudiants, setNewEtudiants] = useState([]);
+  const [markingRead, setMarkingRead] = useState(false);
+
+  // ── États principaux ──
   const [etudiants, setEtudiants] = useState([]);
   const [loading, setLoading] = useState(true);
   const [apiError, setApiError] = useState(null);
@@ -385,12 +395,17 @@ const Etudiants = () => {
   const [exportFormationSearch, setExportFormationSearch] = useState('');
   const [exportDropdownOpen, setExportDropdownOpen] = useState(false);
 
-  // ── États relance (boîte inline) ──
-  const [relanceOpen, setRelanceOpen] = useState(false);
-  const [relanceDate, setRelanceDate] = useState('');
-  const [relanceCommentaire, setRelanceCommentaire] = useState('');
-  const [relanceError, setRelanceError] = useState('');
-  const [relanceSaving, setRelanceSaving] = useState(false);
+  // ── États relance (boîte inline) ── COMMENTÉS TEMPORAIREMENT
+  // const [relanceOpen, setRelanceOpen] = useState(false);
+  // const [relanceDate, setRelanceDate] = useState('');
+  // const [relanceCommentaire, setRelanceCommentaire] = useState('');
+  // const [relanceError, setRelanceError] = useState('');
+  // const [relanceSaving, setRelanceSaving] = useState(false);
+
+  // ── États pour la modale de sélection de session ──
+  const [showSessionModal, setShowSessionModal] = useState(false);
+  const [pendingSaveData, setPendingSaveData] = useState(null);
+  const [nouvellesFormations, setNouvellesFormations] = useState([]);
 
   const PER_PAGE = 8;
 
@@ -411,6 +426,35 @@ const Etudiants = () => {
   useEffect(() => {
     loadEtudiants();
   }, [loadEtudiants]);
+
+  // ✅ Charger les nouveaux étudiants (super admin uniquement)
+  useEffect(() => {
+    if (!isSuperAdmin) return;
+    const fetchNewStudents = async () => {
+      try {
+        const res = await getNouveauxEtudiants();
+        if (res.data.success) {
+          setNewEtudiants(res.data.etudiants);
+        }
+      } catch (err) {
+        console.error("Erreur chargement nouveaux étudiants:", err);
+      }
+    };
+    fetchNewStudents();
+  }, [isSuperAdmin]);
+
+  // ✅ Marquer comme lu
+  const handleMarkStudentsAsRead = async () => {
+    setMarkingRead(true);
+    try {
+      await markEtudiantsAsRead();
+      setNewEtudiants([]);
+    } catch (err) {
+      console.error("Erreur lors du marquage comme lu:", err);
+    } finally {
+      setMarkingRead(false);
+    }
+  };
 
   const showToast = (msg, type = 'success') => {
     setToast({ show: true, message: msg, type });
@@ -494,6 +538,53 @@ const Etudiants = () => {
     formRef.current = null;
   };
 
+  // ── Fonction de sauvegarde finale (avec ou sans sessions) ──
+  const executeSave = async (data, formationsWithSessions) => {
+    const formation_sessions = {};
+    formationsWithSessions.forEach(({ formation_id, session_id }) => {
+      if (session_id) formation_sessions[String(formation_id)] = session_id;
+    });
+
+    const etudiantId = data._etudiantId;
+    if (!etudiantId) {
+      showToast('Erreur : identifiant étudiant introuvable.', 'error');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await updateEtudiant(
+        etudiantId,
+        data,
+        data.formations,
+        formation_sessions
+      );
+
+      const fresh = await getEtudiant(etudiantId);
+      setEtudiants(prev => prev.map(e => e.id === etudiantId ? fresh : e));
+      if (detailTarget?.id === etudiantId) setDetailTarget(fresh);
+      showToast('Étudiant modifié avec succès !');
+      setShowSessionModal(false);
+      setPendingSaveData(null);
+      setNouvellesFormations([]);
+      closeDrawer();
+    } catch (err) {
+      const djangoErrors = err?.response?.data;
+      let msg = 'Erreur lors de la modification.';
+      if (djangoErrors && typeof djangoErrors === 'object') {
+        const details = Object.entries(djangoErrors)
+          .map(([f, e]) => `${f} : ${Array.isArray(e) ? e.join(', ') : e}`)
+          .join(' | ');
+        msg = details || msg;
+      }
+      showToast(msg, 'error');
+      console.error('❌ Erreur détaillée:', err.response?.data || err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // ── saveDrawer avec détection des nouvelles formations ──
   const saveDrawer = async () => {
     const data = formRef.current;
     if (!data) return;
@@ -505,28 +596,27 @@ const Etudiants = () => {
       showToast('Veuillez sélectionner au moins une formation.', 'error');
       return;
     }
-    setSaving(true);
-    try {
-      await updateEtudiant(drawerTarget.id, data, data.formations);
-      const fresh = await getEtudiant(drawerTarget.id);
-      setEtudiants((prev) => prev.map((e) => (e.id === drawerTarget.id ? fresh : e)));
-      if (detailTarget?.id === drawerTarget.id) setDetailTarget(fresh);
-      showToast('Étudiant modifié avec succès !');
-      closeDrawer();
-    } catch (err) {
-      const djangoErrors = err?.response?.data;
-      let msg = 'Erreur lors de la modification.';
-      if (djangoErrors && typeof djangoErrors === 'object') {
-        const details = Object.entries(djangoErrors)
-          .map(([field, errors]) => `${field} : ${Array.isArray(errors) ? errors.join(', ') : errors}`)
-          .join(' | ');
-        msg = details || msg;
-      } else if (typeof djangoErrors === 'string') {
-        msg = djangoErrors;
-      }
-      showToast(msg, 'error');
-    } finally {
-      setSaving(false);
+
+    const etudiantId = drawerTarget?.id;
+    if (!etudiantId) {
+      showToast('Erreur : étudiant introuvable.', 'error');
+      return;
+    }
+    const dataWithId = { ...data, _etudiantId: etudiantId };
+
+    const anciennesFormations = drawerTarget?.formations || [];
+    const nouvellesIds = data.formations.filter(id => !anciennesFormations.includes(id));
+
+    if (nouvellesIds.length > 0) {
+      const formationsObjs = nouvellesIds
+        .map(id => FORMATIONS.find(f => f.id === id))
+        .filter(Boolean);
+      setPendingSaveData(dataWithId);
+      setNouvellesFormations(formationsObjs);
+      setDrawerOpen(false);
+      setShowSessionModal(true);
+    } else {
+      await executeSave(dataWithId, []);
     }
   };
 
@@ -579,15 +669,24 @@ const Etudiants = () => {
     setLoadingFormationDetail(true);
     setSelectedFormationDetail(null);
     try {
-      const res = await api.get(`formations/${formId}/`);
-      setSelectedFormationDetail(res.data);
+      const formDetail = detailTarget?.formationsDetail?.find(f => f.id === formId);
+      const sessionId  = formDetail?.session_id;
+      const formRes = await api.get(`formations/${formId}/`);
+      const formData = formRes.data;
+      let sessionData = null;
+      if (sessionId) {
+        const sessRes = await api.get(`sessions/${sessionId}/`);
+        sessionData = sessRes.data;
+      }
+      setSelectedFormationDetail({ ...formData, _session: sessionData });
     } catch {
-      showToast('Impossible de charger les détails de la formation.', 'error');
+      showToast('Impossible de charger les détails.', 'error');
       setShowFormationModal(false);
     } finally {
       setLoadingFormationDetail(false);
     }
   };
+
   const closeFormationModal = () => {
     setShowFormationModal(false);
     setSelectedFormationDetail(null);
@@ -612,34 +711,46 @@ const Etudiants = () => {
     }
     setSaving(true);
     try {
-      const { etudiantSupprime } = await certifierVerseDiplome(
+      const result = await attesterFormation(
         detailTarget.id,
         attestTargetFormation.id,
         attestDate
       );
-
-      if (etudiantSupprime) {
+      if (result.etudiantSupprime) {
         setEtudiants((prev) => prev.filter((e) => e.id !== detailTarget.id));
         setPageView('list');
         setDetailTarget(null);
-        showToast(`🎓 Toutes les formations certifiées — étudiant diplômé !`);
-      } else {
-        const updated = await attesterFormation(detailTarget.id, attestTargetFormation.id, attestDate);
+        showToast(result.message || '🎓 Toutes les formations sont attestées - Étudiant diplômé !');
+      } else if (result.etudiant) {
+        const updated = result.etudiant;
         setDetailTarget(updated);
         setEtudiants((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
-        showToast(`✅ Attestation délivrée pour « ${attestTargetFormation.label} »`);
+        showToast(result.message || `✅ Diplôme créé pour « ${attestTargetFormation.label} »`);
+      } else {
+        const refreshed = await getEtudiant(detailTarget.id);
+        setDetailTarget(refreshed);
+        setEtudiants((prev) => prev.map((e) => (e.id === refreshed.id ? refreshed : e)));
+        showToast(result.message || `✅ Diplôme créé pour « ${attestTargetFormation.label} »`);
       }
-
       closeAttestation();
     } catch (err) {
-      const msg = err?.response?.data?.error || "Erreur lors de la délivrance de l'attestation.";
+      const errorData = err?.response?.data;
+      let msg = "Erreur lors de la délivrance de l'attestation.";
+      if (errorData?.error) {
+        msg = errorData.error;
+      } else if (errorData?.session_statut_display) {
+        msg = `Impossible de délivrer l'attestation : la session est ${errorData.session_statut_display}.`;
+      } else if (typeof errorData === 'string') {
+        msg = errorData;
+      }
       showToast(msg, 'error');
     } finally {
       setSaving(false);
     }
   };
 
-  // ── Fonctions relance ──
+  // ── Fonctions relance ── COMMENTÉES TEMPORAIREMENT
+  /*
   const toggleRelance = () => {
     setRelanceOpen((v) => !v);
     setRelanceDate('');
@@ -647,69 +758,52 @@ const Etudiants = () => {
     setRelanceError('');
   };
 
-// Dans Etudiants.js, remplacez la fonction handleCreateRelance par celle-ci :
-
-const handleCreateRelance = async () => {
-  if (!relanceDate) {
-    setRelanceError('La date de relance est obligatoire.');
-    return;
-  }
-  setRelanceError('');
-  try {
-    setRelanceSaving(true);
-    
-    // Vérification que detailTarget existe
-    if (!detailTarget || !detailTarget.id) {
-      throw new Error('Aucun étudiant sélectionné');
+  const handleCreateRelance = async () => {
+    if (!relanceDate) {
+      setRelanceError('La date de relance est obligatoire.');
+      return;
     }
-    
-    console.log('✅ Création relance étudiant - ID:', detailTarget.id);
-    console.log('✅ Formation ID:', detailTarget?.formations?.[0]);
-    
-    const result = await createEtudiantRelance(detailTarget.id, {
-      dateRelance: relanceDate,
-      commentaire: relanceCommentaire,
-      formationId: detailTarget?.formations?.[0] || null,
-    });
-    
-    console.log('✅ Réponse reçue:', result);
-    showToast('✅ Relance programmée avec succès !');
-    setRelanceOpen(false);
-    setRelanceDate('');
-    setRelanceCommentaire('');
-    
-    // Rafraîchir les données de l'étudiant
-    const refreshed = await getEtudiant(detailTarget.id);
-    setDetailTarget(refreshed);
-    setEtudiants((prev) => prev.map((et) => (et.id === detailTarget.id ? refreshed : et)));
-    
-  } catch (err) {
-    console.error('❌ Erreur complète:', err);
-    console.error('❌ Status:', err.response?.status);
-    console.error('❌ Data:', err.response?.data);
-    console.error('❌ URL:', err.config?.url);
-    
-    let errorMsg = 'Erreur lors de la création de la relance.';
-    if (err.response?.status === 404) {
-      errorMsg = 'Endpoint non trouvé. Vérifiez que le backend est à jour.';
-    } else if (err.response?.data) {
-      if (typeof err.response.data === 'object') {
-        errorMsg = Object.values(err.response.data).flat().join(', ');
-      } else {
-        errorMsg = err.response.data;
+    setRelanceError('');
+    try {
+      setRelanceSaving(true);
+      if (!detailTarget || !detailTarget.id) {
+        throw new Error('Aucun étudiant sélectionné');
       }
-    } else if (err.message) {
-      errorMsg = err.message;
+      await createEtudiantRelance(detailTarget.id, {
+        dateRelance: relanceDate,
+        commentaire: relanceCommentaire,
+        formationId: detailTarget?.formations?.[0] || null,
+      });
+      showToast('✅ Relance programmée avec succès !');
+      setRelanceOpen(false);
+      setRelanceDate('');
+      setRelanceCommentaire('');
+      const refreshed = await getEtudiant(detailTarget.id);
+      setDetailTarget(refreshed);
+      setEtudiants((prev) => prev.map((et) => (et.id === detailTarget.id ? refreshed : et)));
+    } catch (err) {
+      let errorMsg = 'Erreur lors de la création de la relance.';
+      if (err.response?.status === 404) {
+        errorMsg = 'Endpoint non trouvé. Vérifiez que le backend est à jour.';
+      } else if (err.response?.data) {
+        if (typeof err.response.data === 'object') {
+          errorMsg = Object.values(err.response.data).flat().join(', ');
+        } else {
+          errorMsg = err.response.data;
+        }
+      } else if (err.message) {
+        errorMsg = err.message;
+      }
+      showToast(errorMsg, 'error');
+    } finally {
+      setRelanceSaving(false);
     }
-    showToast(errorMsg, 'error');
-  } finally {
-    setRelanceSaving(false);
-  }
-};
+  };
+  */
 
   // ── Export CSV ──
   const toCSV = (rows) => {
-    const headers = ['Nom', 'Prénom', 'Email', 'Téléphone', 'Ville', 'Pays', 'Statut', 'Date Inscription', 'Formations'];
+    const headers = ['Nom', 'Prénom', 'Email', 'Téléphone', 'Ville', 'Pays', 'Statut', 'Date Inscription', 'Formations', 'Sessions'];
     const lines = rows.map((e) =>
       [
         e.nom,
@@ -721,6 +815,7 @@ const handleCreateRelance = async () => {
         e.statut,
         e.dateInscription || '',
         (e.formationsDetail || []).map((f) => f.label).join(' | '),
+        (e.formationsDetail || []).map((f) => f.session_intitule || 'Aucune').join(' | '),
       ]
         .map((v) => `"${String(v).replace(/"/g, '""')}"`)
         .join(',')
@@ -740,7 +835,6 @@ const handleCreateRelance = async () => {
 
   const handleExport = () => {
     let rows, filename, toastMsg;
-
     if (exportMode === 'all') {
       rows = etudiants;
       filename = 'etudiants_tous.csv';
@@ -751,7 +845,6 @@ const handleCreateRelance = async () => {
       filename = `etudiants_${formation?.label || 'formation'}.csv`;
       toastMsg = `Export de ${rows.length} étudiant${rows.length > 1 ? 's' : ''} (Formation : ${formation?.label || ''}) ✅`;
     }
-
     if (rows.length === 0) {
       showToast('Aucun étudiant à exporter.', 'error');
       return;
@@ -996,13 +1089,14 @@ const handleCreateRelance = async () => {
 
   const FormationDetailModal = () => {
     if (!showFormationModal) return null;
-    const fd = selectedFormationDetail;
-    const etud = detailTarget;
+    const fd      = selectedFormationDetail;
+    const session = fd?._session;
+    const etud    = detailTarget;
 
-    const formDetail = etud?.formationsDetail?.find((f) => f.id === fd?.id);
-    const isAtteste = formDetail?.attestation === 'Oui';
+    const formDetail = etud?.formationsDetail?.find(f => f.id === fd?.id);
+    const isAtteste  = formDetail?.attestation === 'Oui';
 
-    const FORMAT_LABELS = { presentiel: 'Présentiel', en_ligne: 'En ligne', hybride: 'Hybride' };
+    const FORMAT_LABELS = { presentiel: 'Présentiel', en_ligne: 'En ligne', hybride: 'Hybride', ligne: 'En ligne' };
     const NIVEAU_LABELS = { debutant: 'Débutant', intermediaire: 'Intermédiaire', avance: 'Avancé' };
 
     const handleObtenir = () => {
@@ -1011,17 +1105,12 @@ const handleCreateRelance = async () => {
     };
 
     return (
-      <div
-        className="modal-overlay show"
-        onClick={(ev) => {
-          if (ev.target === ev.currentTarget) closeFormationModal();
-        }}
-      >
+      <div className="modal-overlay show" onClick={(ev) => { if (ev.target === ev.currentTarget) closeFormationModal(); }}>
         <div className="modal-fmd">
           {loadingFormationDetail ? (
             <div className="fmd-loading">
               <i className="fa-solid fa-spinner fa-spin" style={{ fontSize: '26px', color: '#33CCFF' }}></i>
-              <span>Chargement de la formation…</span>
+              <span>Chargement…</span>
             </div>
           ) : fd ? (
             <>
@@ -1041,42 +1130,67 @@ const handleCreateRelance = async () => {
                 </div>
                 <div className="fmd-grid">
                   <div className="fmd-field">
-                    <span className="fmd-label">
-                      <i className="fa-regular fa-calendar"></i> Date de début
-                    </span>
-                    <span className="fmd-val">{fd.date_debut || '—'}</span>
+                    <span className="fmd-label"><i className="fa-solid fa-clock"></i> Durée</span>
+                    <span className="fmd-val">{fd.duree_totale_heures ? `${fd.duree_totale_heures}h` : '—'}</span>
                   </div>
                   <div className="fmd-field">
-                    <span className="fmd-label">
-                      <i className="fa-regular fa-calendar-check"></i> Date de fin
-                    </span>
-                    <span className="fmd-val">{fd.date_fin || '—'}</span>
-                  </div>
-                  <div className="fmd-field">
-                    <span className="fmd-label">
-                      <i className="fa-solid fa-clock"></i> Durée
-                    </span>
-                    <span className="fmd-val">{fd.duree ? `${fd.duree}h` : '—'}</span>
-                  </div>
-                  <div className="fmd-field">
-                    <span className="fmd-label">
-                      <i className="fa-solid fa-signal"></i> Niveau
-                    </span>
-                    <span className="fmd-val">{NIVEAU_LABELS[fd.niveau] || fd.niveau || '—'}</span>
-                  </div>
-                  <div className="fmd-field">
-                    <span className="fmd-label">
-                      <i className="fa-solid fa-tag"></i> Catégorie
-                    </span>
+                    <span className="fmd-label"><i className="fa-solid fa-tag"></i> Catégorie</span>
                     <span className="fmd-val">{fd.categorie_nom || '—'}</span>
                   </div>
-                  <div className="fmd-field">
-                    <span className="fmd-label">
-                      <i className="fa-solid fa-chalkboard"></i> Format
-                    </span>
-                    <span className="fmd-val">{FORMAT_LABELS[fd.format] || fd.format || '—'}</span>
-                  </div>
+                  {fd.description && (
+                    <div className="fmd-field" style={{ gridColumn: '1 / -1' }}>
+                      <span className="fmd-label"><i className="fa-solid fa-align-left"></i> Description</span>
+                      <span className="fmd-val">{fd.description}</span>
+                    </div>
+                  )}
                 </div>
+
+                <div className="fmd-divider" />
+
+                <div className="fmd-section-title">
+                  <i className="fa-solid fa-calendar-week"></i> Session associée
+                </div>
+
+                {session ? (
+                  <div className="fmd-grid">
+                    <div className="fmd-field">
+                      <span className="fmd-label"><i className="fa-solid fa-bookmark"></i> Nom de la session</span>
+                      <span className="fmd-val" style={{ fontWeight: 600, color: '#1E3A5F' }}>{session.intitule_session}</span>
+                    </div>
+                    <div className="fmd-field">
+                      <span className="fmd-label"><i className="fa-solid fa-chalkboard"></i> Format</span>
+                      <span className="fmd-val">{FORMAT_LABELS[session.mode] || session.mode || '—'}</span>
+                    </div>
+                    <div className="fmd-field">
+                      <span className="fmd-label"><i className="fa-regular fa-calendar"></i> Date de début</span>
+                      <span className="fmd-val">{session.date_debut || '—'}</span>
+                    </div>
+                    <div className="fmd-field">
+                      <span className="fmd-label"><i className="fa-regular fa-calendar-check"></i> Date de fin</span>
+                      <span className="fmd-val">{session.date_fin || '—'}</span>
+                    </div>
+                    <div className="fmd-field">
+                      <span className="fmd-label"><i className="fa-solid fa-signal"></i> Niveau</span>
+                      <span className="fmd-val">{NIVEAU_LABELS[session.niveau] || '—'}</span>
+                    </div>
+                    <div className="fmd-field">
+                      <span className="fmd-label"><i className="fa-solid fa-circle-dot"></i> Statut</span>
+                      <span className="fmd-val">{session.statut_display || '—'}</span>
+                    </div>
+                    {session.formateurs_detail?.length > 0 && (
+                      <div className="fmd-field" style={{ gridColumn: '1 / -1' }}>
+                        <span className="fmd-label"><i className="fa-solid fa-chalkboard-user"></i> Formateur(s)</span>
+                        <span className="fmd-val">
+                          {session.formateurs_detail.map(f => f.nom_complet).join(', ')}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div style={{ padding: '10px 0 6px', color: '#94A3B8', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '7px' }}>
+                    <i className="fa-solid fa-circle-info"></i> Aucune session assignée à cet étudiant.
+                  </div>
+                )}
 
                 <div className="fmd-divider" />
 
@@ -1085,15 +1199,11 @@ const handleCreateRelance = async () => {
                 </div>
                 <div className="fmd-grid">
                   <div className="fmd-field">
-                    <span className="fmd-label">
-                      <i className="fa-regular fa-calendar-plus"></i> Date d'inscription à la formation
-                    </span>
+                    <span className="fmd-label"><i className="fa-regular fa-calendar-plus"></i> Date d'inscription</span>
                     <span className="fmd-val">{formDetail?.dateInscription || '—'}</span>
                   </div>
                   <div className="fmd-field">
-                    <span className="fmd-label">
-                      <i className="fa-solid fa-certificate"></i> Attestation
-                    </span>
+                    <span className="fmd-label"><i className="fa-solid fa-certificate"></i> Attestation</span>
                     {isAtteste ? (
                       <span className="fmd-badge fmd-badge--oui">
                         <i className="fa-solid fa-check"></i> Attestée
@@ -1112,12 +1222,8 @@ const handleCreateRelance = async () => {
                 <button className="btn btn-cancel" onClick={closeFormationModal}>
                   <i className="fa-solid fa-xmark"></i> Fermer
                 </button>
-                <button
-                  className="btn btn-diplome"
-                  onClick={handleObtenir}
-                  disabled={isAtteste}
-                  title={isAtteste ? 'Déjà attestée' : 'Délivrer une attestation'}
-                >
+                <button className="btn btn-diplome" onClick={handleObtenir} disabled={isAtteste}
+                  title={isAtteste ? 'Déjà attestée' : 'Délivrer une attestation'}>
                   <i className="fa-solid fa-certificate"></i>
                   {isAtteste ? 'Déjà attestée' : 'Obtenir attestation'}
                 </button>
@@ -1127,9 +1233,7 @@ const handleCreateRelance = async () => {
             <div className="fmd-loading">
               <i className="fa-solid fa-triangle-exclamation" style={{ color: '#ef4444', fontSize: '26px' }}></i>
               <span>Impossible de charger la formation.</span>
-              <button className="btn btn-cancel" onClick={closeFormationModal} style={{ marginTop: '8px' }}>
-                Fermer
-              </button>
+              <button className="btn btn-cancel" onClick={closeFormationModal} style={{ marginTop: '8px' }}>Fermer</button>
             </div>
           )}
         </div>
@@ -1396,80 +1500,25 @@ const handleCreateRelance = async () => {
               <div className="det-sid-divider" />
 
               <div className="det-sid-actions">
-                <button className="det-action-btn det-action-relance" onClick={toggleRelance}>
+                {/* BOUTON RELANCE COMMENTÉ TEMPORAIREMENT */}
+                {/* <button className="det-action-btn det-action-relance" onClick={toggleRelance}>
                   <i className="fa-solid fa-bell"></i>
                   {relanceOpen ? 'Fermer la relance' : 'Ajouter une relance'}
-                </button>
-                <button className="det-action-btn det-action-edit" onClick={() => openEdit(e.id)}>
+                </button> */}
+                {/* BOUTON MODIFIER COMMENTÉ TEMPORAIREMENT */}
+                {/* <button className="det-action-btn det-action-edit" onClick={() => openEdit(e.id)}>
                   <i className="fa-solid fa-pen"></i> Modifier
-                </button>
+                </button> */}
               </div>
             </div>
 
             <div className="det-main">
-              {relanceOpen && (
+              {/* BLOC RELANCE COMMENTÉ TEMPORAIREMENT */}
+              {/* {relanceOpen && (
                 <div className="relance-box">
-                  <div className="relance-box-title">
-                    <i className="fa-solid fa-bell"></i>
-                    Programmer une relance
-                    <button className="relance-box-close" onClick={toggleRelance}>
-                      <i className="fa-solid fa-xmark"></i>
-                    </button>
-                  </div>
-                  {relanceError && (
-                    <div className="relance-error-banner">
-                      <i className="fa-solid fa-triangle-exclamation"></i> {relanceError}
-                    </div>
-                  )}
-                  <div className="relance-field">
-                    <label className="relance-label">
-                      <i className="fa-regular fa-calendar"></i>
-                      Date de relance
-                      <span className="required-star">*</span>
-                    </label>
-                    <input
-                      type="date"
-                      className="relance-input"
-                      value={relanceDate}
-                      min={new Date().toISOString().split('T')[0]}
-                      onChange={(e) => {
-                        setRelanceDate(e.target.value);
-                        setRelanceError('');
-                      }}
-                    />
-                  </div>
-                  <div className="relance-field">
-                    <label className="relance-label">
-                      <i className="fa-regular fa-comment"></i>
-                      Commentaire
-                      <span className="optional-tag">optionnel</span>
-                    </label>
-                    <textarea
-                      className="relance-textarea"
-                      placeholder="Ex : Rappeler pour confirmer son intérêt…"
-                      rows={3}
-                      value={relanceCommentaire}
-                      onChange={(e) => setRelanceCommentaire(e.target.value)}
-                    />
-                  </div>
-                  <div className="relance-box-footer">
-                    <button className="btn-relance-cancel" onClick={toggleRelance} disabled={relanceSaving}>
-                      Annuler
-                    </button>
-                    <button className="btn-relance-save" onClick={handleCreateRelance} disabled={relanceSaving}>
-                      {relanceSaving ? (
-                        <>
-                          <i className="fa-solid fa-spinner fa-spin"></i> Enregistrement…
-                        </>
-                      ) : (
-                        <>
-                          <i className="fa-solid fa-check"></i> Enregistrer
-                        </>
-                      )}
-                    </button>
-                  </div>
+                  ...
                 </div>
-              )}
+              )} */}
 
               <div className="det-section-card">
                 <div className="det-section-header">
@@ -1507,9 +1556,10 @@ const handleCreateRelance = async () => {
                 </div>
               </div>
 
+              {/* SECTION FORMATIONS AVEC SESSIONS - VERSION AMÉLIORÉE */}
               <div className="det-section-card">
                 <div className="det-section-header">
-                  <i className="fa-solid fa-graduation-cap"></i> Formations
+                  <i className="fa-solid fa-graduation-cap"></i> Formations et sessions
                 </div>
                 {formLabels.length ? (
                   <div className="fmd-formations-list">
@@ -1519,16 +1569,33 @@ const handleCreateRelance = async () => {
                           <i className="fa-solid fa-book-open"></i>
                         </div>
                         <div className="fmd-formation-info">
-                          <span className="fmd-formation-name">{f.label}</span>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                          <div className="fmd-formation-header">
+                            <span className="fmd-formation-name">{f.label}</span>
                             {f.duree && (
                               <span className="fmd-formation-duree">
-                                <i className="fa-solid fa-clock" style={{ fontSize: '10px' }}></i> {f.duree}
+                                <i className="fa-solid fa-clock"></i> {f.duree}
                               </span>
                             )}
+                          </div>
+                          {f.session_intitule ? (
+                            <div className="fmd-session-info">
+                              <div className="session-badge">
+                                <i className="fa-solid fa-calendar-week"></i>
+                                <span className="session-name">{f.session_intitule}</span>
+                              </div>
+                              {f.session_range && (
+                                <span className="session-date">{f.session_range}</span>
+                              )}
+                            </div>
+                          ) : (
+                            <div className="fmd-no-session">
+                              <i className="fa-solid fa-circle-info"></i>
+                              <span>Aucune session assignée</span>
+                            </div>
+                          )}
+                          <div className="fmd-badges">
                             <span
                               className={`fmd-badge ${f.attestation === 'Oui' ? 'fmd-badge--oui' : 'fmd-badge--non'}`}
-                              style={{ fontSize: '10px', padding: '2px 8px' }}
                             >
                               <i className={`fa-solid ${f.attestation === 'Oui' ? 'fa-check' : 'fa-xmark'}`}></i>
                               {f.attestation === 'Oui' ? 'Attestée' : 'Non attestée'}
@@ -1575,8 +1642,8 @@ const handleCreateRelance = async () => {
                 </div>
               </div>
 
-              {/* ✅ AJOUT DU COMPOSANT RELANCES ÉTUDIANT */}
-              <div className="det-section-card">
+              {/* SECTION HISTORIQUE DES RELANCES COMMENTÉE TEMPORAIREMENT */}
+              {/* <div className="det-section-card">
                 <div className="det-section-header">
                   <i className="fa-solid fa-bell"></i> Historique des relances
                 </div>
@@ -1585,17 +1652,13 @@ const handleCreateRelance = async () => {
                   etudiantNom={`${e.prenom} ${e.nom}`}
                   formations_ids={e.formations || []}
                   onHistoriqueUpdated={() => {
-                    // Recharger les données de l'étudiant après une relance
                     getEtudiant(e.id).then(refreshed => {
                       setDetailTarget(refreshed);
                       setEtudiants(prev => prev.map(et => et.id === e.id ? refreshed : et));
                     });
                   }}
                 />
-              </div>
-
-
-
+              </div> */}
             </div>
           </div>
         </div>
@@ -1620,6 +1683,41 @@ const handleCreateRelance = async () => {
             <i className="fa-solid fa-user-graduate"></i> Gestion des Étudiants
           </div>
         </div>
+
+        {/* ✅ BANNIÈRE NOTIFICATION NOUVEAUX ÉTUDIANTS (SUPER ADMIN) */}
+        {isSuperAdmin && newEtudiants.length > 0 && (
+          <div className="notification-banner notification-banner-students">
+            <div className="notification-banner-content">
+              <i className="fa-solid fa-graduation-cap"></i>
+              <div className="notification-text">
+                <strong>
+                  {newEtudiants.length === 1
+                    ? "Nouvel étudiant converti :"
+                    : `${newEtudiants.length} nouveaux étudiants convertis :`}
+                </strong>
+                <ul>
+                  {newEtudiants.map(e => (
+                    <li key={e.id}>
+                      {e.prenom} {e.nom} — {e.email}
+                      <span className="notification-date">
+                        (converti le {new Date(e.date_creation).toLocaleDateString('fr-FR')})
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <button
+                className="notification-mark-read"
+                onClick={handleMarkStudentsAsRead}
+                disabled={markingRead}
+              >
+                {markingRead
+                  ? <i className="fa-solid fa-spinner fa-spin"></i>
+                  : <><i className="fa-solid fa-check"></i> Tout marquer comme lu</>}
+              </button>
+            </div>
+          </div>
+        )}
 
         <div className="toolbar">
           <div className="tb-left">
@@ -1751,7 +1849,7 @@ const handleCreateRelance = async () => {
           ) : (
             <>
               <div className="table-wrap">
-                <table>
+                <table className="data-table">
                   <thead>
                     <tr>
                       <th style={{ width: '44px', textAlign: 'center', paddingLeft: '14px' }}>
@@ -1806,7 +1904,12 @@ const handleCreateRelance = async () => {
                           <td>
                             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '3px' }}>
                               {labels.slice(0, 2).map((f) => (
-                                <span key={f.id} className="form-tag">
+                                <span 
+                                  key={f.id} 
+                                  className="form-tag"
+                                  title={f.session_intitule ? `Session: ${f.session_intitule}` : 'Aucune session'}
+                                  style={{ cursor: 'help' }}
+                                >
                                   {f.label}
                                 </span>
                               ))}
@@ -1959,6 +2062,21 @@ const handleCreateRelance = async () => {
         <ExportModal />
         <DrawerPanel />
         <DeleteModal />
+
+        {/* MODALE DE SÉLECTION DE SESSION (réutilisée) */}
+        <SessionSelectionModal
+          isOpen={showSessionModal}
+          onClose={() => {
+            setShowSessionModal(false);
+            setPendingSaveData(null);
+            setNouvellesFormations([]);
+            setDrawerOpen(true);
+          }}
+          onConfirm={(formationsWithSessions) => executeSave(pendingSaveData, formationsWithSessions)}
+          formations={nouvellesFormations}
+          prospectNom={drawerTarget ? `${drawerTarget.prenom} ${drawerTarget.nom}` : ''}
+        />
+
         <Toast />
       </div>
     </Layout>

@@ -74,8 +74,10 @@ const DIPLOME_MAP_INV       = invertMap(DIPLOME_MAP);
  * CORRECTION : on envoie uniquement les champs définis pour éviter
  * d'écraser des valeurs existantes avec des chaînes vides ou des
  * valeurs par défaut incorrectes lors d'un PATCH partiel.
+ * 
+ * 🆕 IMPORTANT : formation_sessions doit être un Dict {formation_id: session_id}
  */
-export const toApiPayload = (fd, formationIds = []) => {
+export const toApiPayload = (fd, formationIds = [], formationSessions = {}) => {
   const payload = {
     nom:                fd.nom?.trim()    || '',
     prenom:             fd.prenom?.trim() || '',
@@ -86,6 +88,7 @@ export const toApiPayload = (fd, formationIds = []) => {
     notes:              fd.notes          || '',
     mode_paiement:      'espece',
     formations_suivies: formationIds,
+    formation_sessions: formationSessions,  // ← AJOUTÉ (mapping formation_id → session_id)
   };
 
   // CORRECTION : n'envoyer le statut que s'il est défini et mappable,
@@ -134,8 +137,11 @@ export const fromApiResponse = (e) => {
       dateInscription: f.date_inscription_formation || '',
       attestation:     f.attestation ? 'Oui' : 'Non',
       dateAttestation: f.date_attestation || '',
+      session_intitule: f.session_intitule || null,
+      session_range:    f.session_range    || null,
+      session_id:       f.session_id       || null,   // ← AJOUTER
     })),
-
+    
     formationsNoms: e.formations_noms || '',
 
     // Date d'inscription globale de l'étudiant (conversion prospect → étudiant)
@@ -169,14 +175,14 @@ export const getEtudiant = async (id) => {
   return fromApiResponse(res.data);
 };
 
-export const createEtudiant = async (fd, formationIds = []) => {
-  const payload = toApiPayload(fd, formationIds);
+export const createEtudiant = async (fd, formationIds = [], formationSessions = {}) => {
+  const payload = toApiPayload(fd, formationIds, formationSessions);
   const res     = await api.post(BASE, payload);
   return fromApiResponse(res.data);
 };
 
-export const updateEtudiant = async (id, fd, formationIds = []) => {
-  const payload = toApiPayload(fd, formationIds);
+export const updateEtudiant = async (id, fd, formationIds = [], formationSessions = {}) => {
+  const payload = toApiPayload(fd, formationIds, formationSessions);
   const res     = await api.patch(`${BASE}${id}/`, payload);
   return fromApiResponse(res.data);
 };
@@ -186,13 +192,32 @@ export const deleteEtudiant = async (id) => {
 };
 
 /**
- * Marque une formation comme "Attestée" pour un étudiant donné.
- * Retourne l'étudiant mis à jour (avec toutes ses formations).
+ * Atteste une formation pour un étudiant.
+ *
+ * Retourne un objet :
+ *   { diplomeCree: false, etudiant: <objet React> }
+ *   { diplomeCree: true,  diplomes: [...] }   ← toutes les formations attestées
+ *
+ * Quand diplomeCree === true, l'étudiant a été supprimé côté backend.
  */
 export const attesterFormation = async (etudiantId, formationId, dateAttestation) => {
   const res = await api.post(
     `${BASE}${etudiantId}/formations/${formationId}/attester/`,
     { date_attestation: dateAttestation || null }
   );
-  return fromApiResponse(res.data);
+
+  const data = res.data;
+
+  // Maintenant, l'API retourne toujours diplome_cree = true
+  // avec un seul diplôme (plus un tableau diplomes)
+  return {
+    diplomeCree: true,
+    diplome: data.diplome,           // L'objet diplôme créé
+    etudiantSupprime: data.etudiant_supprime || false,
+    etudiant: data.etudiant ? fromApiResponse(data.etudiant) : null,
+    message: data.message,
+  };
 };
+
+export const getNouveauxEtudiants = () => api.get('users/etudiants/nouveaux/');
+export const markEtudiantsAsRead = () => api.post('users/etudiants/marquer-lu/');

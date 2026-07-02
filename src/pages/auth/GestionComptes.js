@@ -8,10 +8,8 @@ import "../../styles/auth/gestioncomptes.css";
 const ROLE_META = {
   super_admin: { label: "Super Admin",  roleClass: "badge-admin",        roleIcon: "fa-shield-halved"   },
   responsable: { label: "Responsable",  roleClass: "badge-gestionnaire",  roleIcon: "fa-briefcase"       },
-  assistante:  { label: "Assistante",   roleClass: "badge-user",          roleIcon: "fa-user"            },
-  formateur:   { label: "Formateur",    roleClass: "badge-formateur",     roleIcon: "fa-chalkboard-user" },
-  etudiant:    { label: "Etudiant",     roleClass: "badge-user",          roleIcon: "fa-user-graduate"   },
-};
+  agent_marketing: { label: "Agent Marketing", roleClass: "badge-marketing", roleIcon: "fa-chart-line" },
+  };
 const getRoleMeta = (role) =>
   ROLE_META[role] ?? { label: role, roleClass: "badge-user", roleIcon: "fa-user" };
 

@@ -2,11 +2,21 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Layout from '../../components/Layout';
 import '../../styles/crm/etudiants.css';
-import { getDiplomes, deleteDiplome, envoyerAttestation, convertirVersEtudiant, getDiplome } from '../../services/crm/diplomeService';
-import { createDiplomeRelance } from '../../services/crm/diplomeRelancesService';
-import DiplomeRelances from '../../components/crm/DiplomeRelances';
+import {
+  getDiplomes,
+  deleteDiplome,
+  envoyerAttestation,
+  convertirVersEtudiant,
+  getDiplome,
+  getNouveauxDiplomes, // ✅ AJOUT
+  markDiplomesAsRead,  // ✅ AJOUT
+} from '../../services/crm/diplomeService';
+// import { createDiplomeRelance } from '../../services/crm/diplomeRelancesService'; // COMMENTÉ TEMPORAIREMENT
+// import DiplomeRelances from '../../components/crm/DiplomeRelances'; // COMMENTÉ TEMPORAIREMENT
+import SessionSelectionModal from '../../components/crm/SessionSelectionModal';
 import api from '../../services/api';
 import '../../styles/crm/diplomes.css';
+import authService from '../../services/auth/authService'; // ✅ AJOUT
 
 /* ──────────────────────────────────────────────────────────
    HELPERS
@@ -41,6 +51,11 @@ const Diplomes = () => {
   const [bulkDeleting,   setBulkDeleting]   = useState(false);
   const [sendingEmailId, setSendingEmailId] = useState(null);
 
+  // ✅ AJOUT — Notification nouveaux diplômés (super admin uniquement)
+  const isSuperAdmin = authService.isSuperAdmin();
+  const [newDiplomes, setNewDiplomes] = useState([]);
+  const [markingRead, setMarkingRead] = useState(false);
+
   // ── Conversion vers étudiant ──
   const [formations,          setFormations]          = useState([]);
   const [conversionLoading,   setConversionLoading]   = useState(false);
@@ -57,12 +72,15 @@ const Diplomes = () => {
   });
   const [docOtherValue,       setDocOtherValue]       = useState('');
 
-  // ── États relance inline ──
-  const [relanceOpen, setRelanceOpen] = useState(false);
-  const [relanceDate, setRelanceDate] = useState('');
-  const [relanceCommentaire, setRelanceCommentaire] = useState('');
-  const [relanceError, setRelanceError] = useState('');
-  const [relanceSaving, setRelanceSaving] = useState(false);
+  // ── État modal sélection session ──
+  const [showSessionSelection, setShowSessionSelection] = useState(false);
+
+  // ── États relance inline (COMMENTÉS TEMPORAIREMENT) ──
+  // const [relanceOpen, setRelanceOpen] = useState(false);
+  // const [relanceDate, setRelanceDate] = useState('');
+  // const [relanceCommentaire, setRelanceCommentaire] = useState('');
+  // const [relanceError, setRelanceError] = useState('');
+  // const [relanceSaving, setRelanceSaving] = useState(false);
 
   const PER_PAGE = 8;
 
@@ -84,12 +102,45 @@ const Diplomes = () => {
   useEffect(() => {
     api.get('formations/')
       .then(res => setFormations(
-        res.data.map(f => ({ id: f.id, label: f.intitule, duree: `${f.duree}h` }))
+        res.data.map(f => ({
+          id: f.id,
+          label: f.intitule,
+          duree: f.duree_totale_heures != null ? `${f.duree_totale_heures}h` : '',
+        }))
       ))
       .catch(() => setFormations([]));
   }, []);
 
   useEffect(() => { loadDiplomes(); }, [loadDiplomes]);
+
+  // ✅ AJOUT — Charger les nouveaux diplômés (super admin uniquement)
+  useEffect(() => {
+    if (!isSuperAdmin) return;
+    const fetchNewDiplomes = async () => {
+      try {
+        const res = await getNouveauxDiplomes();
+        if (res.data.success) {
+          setNewDiplomes(res.data.diplomes);
+        }
+      } catch (err) {
+        console.error('Erreur chargement nouveaux diplômés:', err);
+      }
+    };
+    fetchNewDiplomes();
+  }, [isSuperAdmin]);
+
+  // ✅ AJOUT — Marquer les diplômés comme lus
+  const handleMarkDiplomesAsRead = async () => {
+    setMarkingRead(true);
+    try {
+      await markDiplomesAsRead();
+      setNewDiplomes([]);
+    } catch (err) {
+      console.error('Erreur marquage comme lu:', err);
+    } finally {
+      setMarkingRead(false);
+    }
+  };
 
   // ── Toast ─────────────────────────────────────────────────────────
   const showToast = (msg, type = 'success') => {
@@ -156,13 +207,13 @@ const Diplomes = () => {
       const d = await getDiplome(id);
       setDetailTarget(d);
       setConvertOpen(false);
-      setRelanceOpen(false);
+      // setRelanceOpen(false);
       setPageView('detail');
     } catch {
       showToast('Impossible de charger les détails.', 'error');
     }
   };
-  const closeDetail = () => { setPageView('list'); setDetailTarget(null); setConvertOpen(false); setRelanceOpen(false); };
+  const closeDetail = () => { setPageView('list'); setDetailTarget(null); setConvertOpen(false); /* setRelanceOpen(false); */ };
 
   // ── Supprimer (individuel) ────────────────────────────────────────
   const openDelete = (id) => {
@@ -199,7 +250,7 @@ const Diplomes = () => {
   };
 
   // ══════════════════════════════════════════════════════════════════
-  //  ENVOYER ATTESTATION PAR EMAIL
+  //  ENVOYER ATTESTATION PAR EMAIL (Version HTML - garde l'ancien)
   // ══════════════════════════════════════════════════════════════════
   const handleEnvoyerAttestation = async (id) => {
     setSendingEmailId(id);
@@ -211,6 +262,62 @@ const Diplomes = () => {
       showToast(errorMsg, 'error');
     } finally {
       setSendingEmailId(null);
+    }
+  };
+
+  // ══════════════════════════════════════════════════════════════════
+  //  TÉLÉCHARGER ATTESTATION (Template Canva) - CORRIGÉ
+  // ══════════════════════════════════════════════════════════════════
+  const downloadAttestationCanva = async (diplome) => {
+    try {
+      showToast('Génération du PDF en cours...', 'info');
+      const response = await api.get(`diplomes/${diplome.id}/download-attestation-canva/`, {
+        responseType: 'blob'
+      });
+      
+      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `attestation_${diplome.prenom}_${diplome.nom}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(url);
+      
+      showToast('✅ Attestation téléchargée avec succès !', 'success');
+    } catch (error) {
+      console.error('Erreur:', error);
+      showToast('❌ Erreur lors du téléchargement', 'error');
+    }
+  };
+
+  // ══════════════════════════════════════════════════════════════════
+  //  IMPRIMER ATTESTATION (Template Canva) - CORRIGÉ
+  // ══════════════════════════════════════════════════════════════════
+  const printAttestationCanva = async (diplome) => {
+    try {
+      showToast('Préparation de l\'impression...', 'info');
+      const response = await api.get(`diplomes/${diplome.id}/download-attestation-canva/`, {
+        responseType: 'blob'
+      });
+      
+      const url = window.URL.createObjectURL(response.data);
+      const printWindow = window.open(url, '_blank');
+      if (printWindow) {
+        printWindow.onload = () => {
+          setTimeout(() => {
+            printWindow.print();
+            showToast('✅ Impression lancée', 'success');
+          }, 500);
+        };
+      } else {
+        showToast('Veuillez autoriser les popups pour imprimer', 'error');
+      }
+      
+      setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      console.error('Erreur:', error);
+      showToast('❌ Erreur lors de l\'impression', 'error');
     }
   };
 
@@ -241,13 +348,21 @@ const Diplomes = () => {
     }));
   };
 
-  const handleConvertirVersEtudiant = async () => {
+  // Étape 1 : validation avant d'ouvrir le modal de sélection des sessions
+  const handleConvertirVersEtudiant = () => {
     if (!detailTarget) return;
     if (conversionForm.formations.length === 0) {
       showToast('Veuillez sélectionner au moins une formation.', 'error');
       return;
     }
+    // Fermer le panneau de conversion et ouvrir le modal de sélection de session
+    setConvertOpen(false);
+    setShowSessionSelection(true);
+  };
 
+  // Étape 2 : confirmation avec les sessions sélectionnées
+  const handleSessionConfirm = async (formationsWithSessions) => {
+    if (!detailTarget) return;
     setConversionLoading(true);
     try {
       const documentsList = [];
@@ -261,7 +376,7 @@ const Diplomes = () => {
 
       const result = await convertirVersEtudiant(
         detailTarget,
-        conversionForm.formations,
+        formationsWithSessions,
         conversionForm.notes,
         documentsList
       );
@@ -270,7 +385,7 @@ const Diplomes = () => {
         showToast(result.message, 'error');
       } else {
         showToast(`${detailTarget.prenom} ${detailTarget.nom} a été ajouté en tant qu'étudiant.`, 'success');
-        setConvertOpen(false);
+        setShowSessionSelection(false);
       }
     } catch (error) {
       const errorMsg = error.response?.data?.error || 'Erreur lors de la conversion.';
@@ -281,8 +396,9 @@ const Diplomes = () => {
   };
 
   // ══════════════════════════════════════════════════════════════════
-  //  RELANCE INLINE
+  //  RELANCE INLINE (FONCTIONS COMMENTÉES)
   // ══════════════════════════════════════════════════════════════════
+  /*
   const toggleRelance = () => {
     setRelanceOpen(v => !v);
     setRelanceDate('');
@@ -322,208 +438,11 @@ const Diplomes = () => {
       setRelanceSaving(false);
     }
   };
+  */
 
   // ══════════════════════════════════════════════════════════════════
-  //  IMPRESSION ATTESTATION
-  // ══════════════════════════════════════════════════════════════════
-  const printAttestation = (d) => {
-    const win = window.open('', '_blank', 'width=794,height=1123');
-    if (!win) return;
-
-    win.document.write(`
-      <!DOCTYPE html>
-      <html lang="fr">
-      <head>
-        <meta charset="UTF-8"/>
-        <title>Attestation — ${d.prenom} ${d.nom}</title>
-        <style>
-          * { margin:0; padding:0; box-sizing:border-box; }
-          body {
-            font-family: 'Georgia', serif;
-            background: #fff;
-            color: #1e293b;
-            padding: 60px 80px;
-          }
-          .header {
-            text-align: center;
-            border-bottom: 3px solid #1A6B4A;
-            padding-bottom: 20px;
-            margin-bottom: 40px;
-          }
-          .org { font-size: 13px; color: #64748b; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 8px; }
-          .title { font-size: 32px; font-weight: bold; color: #1A6B4A; margin-bottom: 6px; }
-          .subtitle { font-size: 14px; color: #475569; }
-          .seal {
-            width: 80px; height: 80px; border-radius: 50%;
-            background: linear-gradient(135deg,#1A6B4A,#33CCFF);
-            display: flex; align-items: center; justify-content: center;
-            margin: 20px auto;
-            font-size: 32px; color: #fff;
-          }
-          .body-text { font-size: 15px; line-height: 2; text-align: center; margin: 30px 0; color: #334155; }
-          .name { font-size: 28px; color: #1E3A5F; font-weight: bold; margin: 10px 0; border-bottom: 2px dotted #94a3b8; display: inline-block; padding-bottom: 4px; }
-          .formation-box {
-            background: #f0fdf4; border: 1px solid #bbf7d0;
-            border-radius: 12px; padding: 20px 30px; margin: 30px 0;
-            text-align: center;
-          }
-          .formation-label { font-size: 11px; color: #6b7280; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 8px; }
-          .formation-name { font-size: 20px; font-weight: bold; color: #1A6B4A; }
-          .formation-duree { font-size: 13px; color: #475569; margin-top: 4px; }
-          .footer {
-            margin-top: 60px; display: flex;
-            justify-content: space-between; align-items: flex-end;
-          }
-          .date-block { font-size: 13px; color: #64748b; }
-          .sign-block { text-align: center; }
-          .sign-line { border-top: 1px solid #1e293b; width: 200px; margin: 0 auto 6px; padding-top: 6px; }
-          .sign-title { font-size: 12px; color: #64748b; }
-          .watermark {
-            position: fixed; bottom: 40px; left: 50%; transform: translateX(-50%);
-            font-size: 11px; color: #cbd5e1; text-align: center; letter-spacing: 1px;
-          }
-          @media print {
-            body { padding: 40px 60px; }
-            .watermark { position: fixed; }
-          }
-        </style>
-      </head>
-      <body>
-        <div class="header">
-          <div class="org">Centre de Formation Professionnelle</div>
-          <div class="title">Attestation de Réussite</div>
-          <div class="subtitle">Ce document certifie l'achèvement d'une formation</div>
-        </div>
-        <div class="seal">🎓</div>
-        <div class="body-text">
-          Nous soussignés certifions que
-          <br/>
-          <span class="name">${d.prenom} ${d.nom}</span>
-          <br/>
-          a suivi avec succès et obtenu son attestation pour la formation :
-        </div>
-        <div class="formation-box">
-          <div class="formation-label">Formation certifiée</div>
-          <div class="formation-name">${d.formationIntitule || '—'}</div>
-          ${d.formationDuree ? `<div class="formation-duree">Durée : ${d.formationDuree}</div>` : ''}
-        </div>
-        ${d.seancesTotal > 0 ? `
-          <div style="text-align:center; font-size:13px; color:#475569; margin-bottom:20px;">
-            Taux de présence : <strong>${calcPct(d.seancesTotal, d.absences)}%</strong>
-            (${d.seancesTotal - d.absences} séances sur ${d.seancesTotal})
-          </div>
-        ` : ''}
-        <div class="footer">
-          <div class="date-block">
-            Délivrée le : <strong>${d.dateAttestation || new Date().toLocaleDateString('fr-FR')}</strong>
-          </div>
-          <div class="sign-block">
-            <div class="sign-line">Signature & Cachet</div>
-            <div class="sign-title">Le Directeur de Formation</div>
-          </div>
-        </div>
-        <div class="watermark">Document officiel — Confidentiel</div>
-      </body>
-      </html>
-    `);
-    win.document.close();
-    setTimeout(() => { win.focus(); win.print(); }, 400);
-  };
-
-  // ══════════════════════════════════════════════════════════════════
-  //  TÉLÉCHARGEMENT ATTESTATION (PDF)
-  // ══════════════════════════════════════════════════════════════════
-  const downloadAttestation = async (d) => {
-    if (!window.html2pdf) {
-      await new Promise((resolve, reject) => {
-        const script = document.createElement('script');
-        script.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
-        script.onload = resolve;
-        script.onerror = reject;
-        document.head.appendChild(script);
-      });
-    }
-
-    const pct = calcPct(d.seancesTotal, d.absences);
-    const dateStr = d.dateAttestation || new Date().toLocaleDateString('fr-FR');
-
-    const container = document.createElement('div');
-    container.style.cssText = [
-      'position:fixed', 'top:0', 'left:0', 'width:794px',
-      'background:#fff', 'z-index:-1', 'opacity:0', 'pointer-events:none',
-    ].join(';');
-
-    container.innerHTML = `
-      <div style="font-family:Georgia,serif;color:#1e293b;padding:60px 80px;width:794px;background:#fff;">
-        <div style="text-align:center;border-bottom:3px solid #1A6B4A;padding-bottom:20px;margin-bottom:40px;">
-          <div style="font-size:13px;color:#64748b;letter-spacing:2px;text-transform:uppercase;margin-bottom:8px;">
-            Centre de Formation Professionnelle
-          </div>
-          <div style="font-size:32px;font-weight:bold;color:#1A6B4A;margin-bottom:6px;">Attestation de Réussite</div>
-          <div style="font-size:14px;color:#475569;">Ce document certifie l'achèvement d'une formation</div>
-        </div>
-        <div style="width:80px;height:80px;border-radius:50%;background:#1A6B4A;
-          margin:20px auto;font-size:36px;text-align:center;line-height:80px;">🎓</div>
-        <div style="font-size:15px;line-height:2;text-align:center;margin:30px 0;color:#334155;">
-          Nous soussignés certifions que<br/>
-          <span style="font-size:26px;color:#1E3A5F;font-weight:bold;
-            border-bottom:2px dotted #94a3b8;display:inline-block;padding-bottom:4px;">
-            ${d.prenom} ${d.nom}
-          </span><br/>
-          a suivi avec succès et obtenu son attestation pour la formation :
-        </div>
-        <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:12px;
-          padding:20px 30px;margin:30px 0;text-align:center;">
-          <div style="font-size:11px;color:#6b7280;letter-spacing:2px;
-            text-transform:uppercase;margin-bottom:8px;">Formation certifiée</div>
-          <div style="font-size:20px;font-weight:bold;color:#1A6B4A;">
-            ${d.formationIntitule || '—'}
-          </div>
-          ${d.formationDuree
-            ? `<div style="font-size:13px;color:#475569;margin-top:4px;">Durée : ${d.formationDuree}</div>`
-            : ''}
-        </div>
-        ${d.seancesTotal > 0 ? `
-          <div style="text-align:center;font-size:13px;color:#475569;margin-bottom:20px;">
-            Taux de présence : <strong>${pct}%</strong>
-            &nbsp;(${d.seancesTotal - d.absences} séances sur ${d.seancesTotal})
-          </div>` : ''}
-        <div style="margin-top:60px;display:table;width:100%;">
-          <div style="display:table-cell;font-size:13px;color:#64748b;vertical-align:bottom;">
-            Délivrée le : <strong>${dateStr}</strong>
-          </div>
-          <div style="display:table-cell;text-align:center;vertical-align:bottom;">
-            <div style="border-top:1px solid #1e293b;width:200px;margin:0 auto 6px;
-              padding-top:6px;font-size:13px;">Signature &amp; Cachet</div>
-            <div style="font-size:12px;color:#64748b;">Le Directeur de Formation</div>
-          </div>
-        </div>
-        <div style="margin-top:40px;text-align:center;font-size:11px;
-          color:#cbd5e1;letter-spacing:1px;">Document officiel — Confidentiel</div>
-      </div>
-    `;
-
-    document.body.appendChild(container);
-    await new Promise(r => setTimeout(r, 100));
-
-    const opt = {
-      margin:      0,
-      filename:    `attestation_${d.prenom}_${d.nom}.pdf`,
-      image:       { type: 'jpeg', quality: 0.98 },
-      html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false },
-      jsPDF:       { unit: 'mm', format: 'a4', orientation: 'portrait' },
-    };
-
-    try {
-      await window.html2pdf().set(opt).from(container.firstElementChild).save();
-    } finally {
-      document.body.removeChild(container);
-    }
-  };
-
-  // ══════════════════════════════════════════════════════════
   //  SUB-COMPOSANTS
-  // ══════════════════════════════════════════════════════════
+  // ══════════════════════════════════════════════════════════════════
 
   const DeleteModal = () => {
     if (!showDeleteModal || !deleteTarget) return null;
@@ -576,11 +495,16 @@ const Diplomes = () => {
     </div>
   ) : null;
 
-  // ══════════════════════════════════════════════════════════
+  // ══════════════════════════════════════════════════════════════════
   //  PAGE DÉTAIL
-  // ══════════════════════════════════════════════════════════
+  // ══════════════════════════════════════════════════════════════════
   if (pageView === 'detail' && detailTarget) {
     const d = detailTarget;
+
+    // Préparer les formations sélectionnées pour le SessionSelectionModal
+    const formationsForSession = conversionForm.formations
+      .map(id => formations.find(f => f.id === id))
+      .filter(Boolean);
 
     return (
       <Layout>
@@ -645,13 +569,12 @@ const Diplomes = () => {
 
               {/* BOUTONS D'ACTION SIDEBAR */}
               <div className="det-sid-actions">
-                <button 
-                  className="det-action-btn det-action-relance" 
-                  onClick={toggleRelance}
-                >
+                {/* BOUTON RELANCE COMMENTÉ */}
+                {/* <button className="det-action-btn det-action-relance" onClick={toggleRelance}>
                   <i className="fa-solid fa-bell"></i>
                   {relanceOpen ? 'Fermer la relance' : 'Ajouter une relance'}
-                </button>
+                </button> */}
+
                 <button 
                   className="det-action-btn det-action-convert"
                   onClick={toggleConvert}
@@ -659,13 +582,9 @@ const Diplomes = () => {
                   <i className="fa-solid fa-user-plus"></i>
                   {convertOpen ? 'Fermer la conversion' : 'Convertir en Étudiant'}
                 </button>
-                <button 
-                  className="det-action-btn det-action-edit" 
-                  onClick={() => downloadAttestation(d)}
-                >
-                  <i className="fa-solid fa-download"></i> Télécharger
-                </button>
-                <button 
+
+                {/* BOUTON ENVOYER ATTESTATION COMMENTÉ */}
+                {/* <button 
                   className="det-action-btn det-action-edit" 
                   onClick={() => handleEnvoyerAttestation(d.id)}
                   disabled={sendingEmailId === d.id}
@@ -674,66 +593,32 @@ const Diplomes = () => {
                     ? <><i className="fa-solid fa-spinner fa-spin"></i> Envoi en cours...</>
                     : <><i className="fa-regular fa-envelope"></i> Envoyer attestation</>
                   }
+                </button> */}
+
+                <button 
+                  className="det-action-btn det-action-edit" 
+                  onClick={() => downloadAttestationCanva(d)}
+                >
+                  <i className="fa-solid fa-download"></i> Télécharger
+                </button>
+
+                <button 
+                  className="det-action-btn det-action-edit" 
+                  onClick={() => printAttestationCanva(d)}
+                >
+                  <i className="fa-solid fa-print"></i> Imprimer
                 </button>
               </div>
             </div>
 
             {/* CONTENU PRINCIPAL DROITE */}
             <div className="det-main">
-              {/* FORMULAIRE RELANCE INLINE */}
-              {relanceOpen && (
+              {/* FORMULAIRE RELANCE INLINE COMMENTÉ */}
+              {/* {relanceOpen && (
                 <div className="relance-box det-convert-box">
-                  <div className="relance-box-title">
-                    <i className="fa-solid fa-bell"></i> Programmer une relance
-                    <button className="relance-box-close" onClick={toggleRelance}>
-                      <i className="fa-solid fa-xmark"></i>
-                    </button>
-                  </div>
-                  {relanceError && (
-                    <div className="relance-error-banner">
-                      <i className="fa-solid fa-triangle-exclamation"></i> {relanceError}
-                    </div>
-                  )}
-                  <div className="relance-field">
-                    <label className="relance-label">
-                      <i className="fa-regular fa-calendar"></i> Date de relance
-                      <span className="required-star">*</span>
-                    </label>
-                    <input
-                      type="date"
-                      className="relance-input"
-                      value={relanceDate}
-                      min={new Date().toISOString().split('T')[0]}
-                      onChange={(e) => { setRelanceDate(e.target.value); setRelanceError(''); }}
-                    />
-                  </div>
-                  <div className="relance-field">
-                    <label className="relance-label">
-                      <i className="fa-regular fa-comment"></i> Commentaire
-                      <span className="optional-tag">optionnel</span>
-                    </label>
-                    <textarea
-                      className="relance-textarea"
-                      placeholder="Ex : Rappeler pour confirmer son intérêt…"
-                      rows={3}
-                      value={relanceCommentaire}
-                      onChange={(e) => setRelanceCommentaire(e.target.value)}
-                    />
-                  </div>
-                  <div className="relance-box-footer">
-                    <button className="btn-relance-cancel" onClick={toggleRelance} disabled={relanceSaving}>
-                      Annuler
-                    </button>
-                    <button className="btn-relance-save" onClick={handleCreateRelanceInline} disabled={relanceSaving}>
-                      {relanceSaving ? (
-                        <><i className="fa-solid fa-spinner fa-spin"></i> Enregistrement…</>
-                      ) : (
-                        <><i className="fa-solid fa-check"></i> Enregistrer</>
-                      )}
-                    </button>
-                  </div>
+                  ...
                 </div>
-              )}
+              )} */}
 
               {/* CONVERSION BOX INLINE */}
               {convertOpen && (
@@ -862,12 +747,9 @@ const Diplomes = () => {
                       className="btn-confirm" 
                       style={{ flex: 1 }} 
                       onClick={handleConvertirVersEtudiant} 
-                      disabled={conversionLoading || conversionForm.formations.length === 0}
+                      disabled={conversionForm.formations.length === 0}
                     >
-                      {conversionLoading ? 
-                        <><i className="fa-solid fa-spinner fa-spin"></i> Conversion…</> : 
-                        <><i className="fa-solid fa-check"></i> Confirmer la conversion</>
-                      }
+                      <i className="fa-solid fa-arrow-right" style={{ marginRight: '5px' }}></i> Suivant
                     </button>
                   </div>
                 </div>
@@ -891,7 +773,7 @@ const Diplomes = () => {
                 )}
               </div>
 
-              {/* ACTIVITÉS / TIMELINE - DÉPLACÉ AVANT L'HISTORIQUE DES RELANCES */}
+              {/* ACTIVITÉS / TIMELINE */}
               <div className="det-section-card" style={{ padding: '18px 22px' }}>
                 <div className="det-section-header" style={{ marginBottom: '14px' }}>
                   <i className="fa-solid fa-list-check"></i> Activités
@@ -920,8 +802,8 @@ const Diplomes = () => {
                 </div>
               </div>
 
-              {/* HISTORIQUE DES RELANCES - DÉPLACÉ APRÈS LES ACTIVITÉS */}
-              <div className="det-section-card">
+              {/* SECTION HISTORIQUE DES RELANCES COMMENTÉE */}
+              {/* <div className="det-section-card">
                 <div className="det-section-header">
                   <i className="fa-solid fa-bell"></i> Historique des relances
                 </div>
@@ -930,11 +812,18 @@ const Diplomes = () => {
                   diplomeNom={`${d.prenom} ${d.nom}`}
                   formationId={d.formationCertifiee}
                 />
-              </div>
+              </div> */}
             </div>
           </div>
         </div>
 
+        <SessionSelectionModal
+          isOpen={showSessionSelection}
+          onClose={() => { setShowSessionSelection(false); setConvertOpen(true); }}
+          onConfirm={handleSessionConfirm}
+          formations={formationsForSession}
+          prospectNom={`${d.prenom} ${d.nom}`}
+        />
         <DeleteModal />
         <Toast />
       </Layout>
@@ -950,6 +839,41 @@ const Diplomes = () => {
         <div className="prsp-title"><i className="fa-solid fa-award"></i> Gestion des Certifiés</div>
         <div className="prsp-sub">Consultez les certifiés et leurs attestations</div>
       </div>
+
+      {/* ✅ BANNIÈRE NOTIFICATION NOUVEAUX DIPLÔMÉS (SUPER ADMIN UNIQUEMENT) */}
+      {isSuperAdmin && newDiplomes.length > 0 && (
+        <div className="notification-banner notification-banner-students">
+          <div className="notification-banner-content">
+            <i className="fa-solid fa-award"></i>
+            <div className="notification-text">
+              <strong>
+                {newDiplomes.length === 1
+                  ? 'Nouveau diplômé certifié :'
+                  : `${newDiplomes.length} nouveaux diplômés certifiés :`}
+              </strong>
+              <ul>
+                {newDiplomes.map(d => (
+                  <li key={d.id}>
+                    {d.prenom} {d.nom} — {d.formation}
+                    <span className="notification-date">
+                      (certifié le {new Date(d.date_creation).toLocaleDateString('fr-FR')})
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <button
+              className="notification-mark-read"
+              onClick={handleMarkDiplomesAsRead}
+              disabled={markingRead}
+            >
+              {markingRead
+                ? <i className="fa-solid fa-spinner fa-spin"></i>
+                : <><i className="fa-solid fa-check"></i> Tout marquer comme lu</>}
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="toolbar">
         <div className="tb-left">
@@ -1079,10 +1003,11 @@ const Diplomes = () => {
                         <button className="act-btn act-detail" title="Voir le détail" onClick={() => openDetail(d.id)}>
                           <i className="fa-solid fa-eye"></i>
                         </button>
+                        {/* Impression avec template Canva */}
                         <button
                           className="act-btn"
                           title="Imprimer l'attestation"
-                          onClick={() => printAttestation(d)}
+                          onClick={() => printAttestationCanva(d)}
                           style={{ background: 'rgba(26,107,74,.10)', color: '#1A6B4A' }}
                         >
                           <i className="fa-solid fa-print"></i>
